@@ -285,6 +285,18 @@ test("installed host RPC: authoritative account models, config/runtime SDKs, fal
     assert.equal(sent.headers.cookie, undefined);
     assert.deepEqual(JSON.parse(sent.body), body);
   }
+  for (const mode of ["mislabeled-json", "sse-error", "http500"]) {
+    fixture.state.geminiFailure = mode;
+    const before = fixture.requests.length;
+    const action = mode === "http500" ? "generateContent" : "streamGenerateContent";
+    const result = await modelFetch(host, "gemini-4-neon", "@ai-sdk/google", `https://anyrouter.top/v1beta/models/gemini-4-neon:${action}?alt=sse`, { contents: [] });
+    assert.equal(head(result).status, mode === "http500" ? 500 : 503);
+    const { error } = JSON.parse(responseBody(result.events));
+    assert.equal(error.code, head(result).status); assert.equal(error.type, "anyrouter_upstream_busy");
+    assert.match(error.message, /负载.*上限/); assert.match(error.upstream, /synthetic-capacity/);
+    assert.equal(fixture.requests.length - before, 1, "diagnostics must never replay generation");
+  }
+  fixture.state.geminiFailure = undefined;
   const beforeDisabledCalls = fixture.requests.length;
   assert.deepEqual((await rpc("calls", { provider: "anyrouter", account: "anyrouter", since: 0 })).result.calls, []);
   assert.equal(fixture.requests.length, beforeDisabledCalls);

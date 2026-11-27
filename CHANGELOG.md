@@ -2,6 +2,10 @@
 
 本文件记录 `opencode-anyrouter-auth` 的版本变更。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [SemVer](https://semver.org/lang/zh-CN/)。
 
+## [Unreleased]
+
+- 修复 HTTP200 SSE 头下完整 JSON 错误被当作流原样放行的诊断缺口；只在有界 EOF、明确错误且无语义输出时转换。负载上限显示在主错误文案，真实 HTTP500 保留状态；真正空回、未知／截断数据不猜成限流，不重试模型请求。
+
 ## [0.2.4] — 2026-11-26（额度与站外同步体验优化）
 
 - 额度默认只查余额／累计消耗，今日统计改为 GUI 显式开关；限流不再继续日志回退。

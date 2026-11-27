@@ -114,6 +114,12 @@ export async function openOfflineFixture(bun) {
           return send({ error: { code: 401, status: "UNAUTHENTICATED", message: "Wrong native model credential boundary" } }, 401);
         }
         if (url.pathname.endsWith(":countTokens")) return send({ totalTokens: 5 });
+        if (state.geminiFailure) {
+          const failure = { error: { message: "当前模型 gemini-4-neon 负载已经达到上限，请稍后重试 (request id: synthetic-capacity)", type: "new_api_error", code: "get_channel_failed" } };
+          if (state.geminiFailure === "http500") return send(failure, 500);
+          res.writeHead(200, { "content-type": "text/event-stream" });
+          return res.end(state.geminiFailure === "sse-error" ? frame(failure) : JSON.stringify(failure));
+        }
         const value = { candidates: [{ content: { role: "model", parts: [{ text: "safe-gemini-result" }] }, finishReason: "STOP" }], usageMetadata: { totalTokenCount: 4 } };
         if (url.pathname.endsWith(":streamGenerateContent")) {
           res.writeHead(200, { "content-type": "text/event-stream" }); return res.end(frame(value));
