@@ -32,7 +32,7 @@ magpie 负责账号文件、账号选择、路由／故障转移、并发上限�
 
 ## 2. 登录与已有 Key
 
-六种入口中前五种是 OAuth 形状的本站账号连接，原生模型 Key 是宿主 `api` 方法。密码／系统令牌返回 `method: auto` 和一次性 callback；GitHub、LinuxDO、浏览器 Session 返回 `method: code`，人工导入本站 `/api/user/self` 的 cURL／JSON。
+六种入口中前五种是 OAuth 形状的本站账号连接，原生模型 Key 是宿主 `api` 方法。密码／系统令牌返回 `method: auto` 和一次性 callback；GitHub、LinuxDO、浏览器交接返回 `method: code`，人工导入本站 `/api/user/self` 的 cURL／JSON。新版交接只读取该 GET 的短期 Bearer，身份由服务器核对，不导入浏览器 Cookie 或主动刷新。旧 Cookie／UID 交接仍独立兼容；两套凭据不混发。
 
 密码连接可有一次认证 POST；profile 与已有 Key 读取是只读。登录 callback 不调用 `sign_in`，也不将登录响应当作奖励证明。浏览器页面可能自己完成签到，这与插件额外发起奖励请求不同。
 

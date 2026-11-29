@@ -64,6 +64,12 @@ export async function openOfflineFixture(bun) {
         return send({ success: true, data: profile }, 200, { "set-cookie": "session=s123; Path=/; HttpOnly" });
       }
       if (url.pathname === "/api/user/self") {
+        if (state.browserBearer) {
+          if (req.headers.authorization !== `Bearer ${state.browserBearer}` || req.headers.cookie || req.headers["new-api-user"]) {
+            return send({ success: false, code: "AUTH_UNAUTHORIZED", message: "Unauthorized, invalid access token" }, 401);
+          }
+          return send({ success: true, data: profile }, 200, { "set-cookie": "synthetic_refresh=not-for-plugin; Path=/; HttpOnly" });
+        }
         if (!authorized) return send({ success: false, message: "未登录" }, 401);
         const headers = {};
         if (state.selfRotation) {

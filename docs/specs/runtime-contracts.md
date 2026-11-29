@@ -56,7 +56,7 @@ Only installed runtimes are used for the last command. Windows child-process var
 ### Login and check-in
 
 - Five site methods use OAuth callback shape; native model-key method is host-owned API shape.
-- Password/auth-token methods use `method:auto`; browser handoff uses `method:code` and parses only official self cURL/JSON data, never commands.
+- Password/auth-token methods use `method:auto`; browser handoff uses `method:code` and parses only official self cURL/JSON data, never commands. A newer Bearer handoff sends the validated token only to exact official `GET /api/user/self`, without `New-Api-User` or browser Cookies. A supplied UID must match; otherwise use the positive UID returned by authenticated self. Persist the token only in OAuth refresh as `browserAccessToken`; never as a model Key. Only site-issued edge cookies may be reused within the same operation, not persisted. No session refresh or unverified console routes; legacy cookie mode stays separate. The new self `AUTH_UNAUTHORIZED` prompts re-import, not password auto-renewal or model-Key invalidation.
 - Model Key/Key ID selection reads existing records only. A specified bad ID fails instead of selecting another record; unspecified ambiguous/missing Key may yield balance-only connection.
 - Valid session check-in is self then one sign-in POST. Saved password is used only after a refused session, not after WAF/network/rate failure.
 - All POSTs are single-shot. Only known-challenge read-only GET may be replayed once. No remote VM/eval/Function/worker execution.

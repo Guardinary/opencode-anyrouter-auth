@@ -43,9 +43,9 @@ magpie quota anyrouter --json
 | 入口 | 宿主类型 | 站点凭据 | 余额／今日消耗 | 签到能力 |
 | --- | --- | --- | --- | --- |
 | AnyRouter 账号密码 | `oauth` | 本站用户名与密码，登录后取得 Session | 有 | 有效会话可签到；选择保存密码后可在会话被拒绝时重新登录 |
-| GitHub 浏览器交接 | `oauth` | 浏览器登录 AnyRouter 后导入本站 Session | 有 | 有效会话可签到 |
-| LinuxDO 浏览器交接 | `oauth` | 同上，不回放被页面消费的 OAuth code | 有 | 有效会话可签到 |
-| 浏览器会话 | `oauth` | 本站 `/api/user/self` 的 cURL／JSON 导出 | 有 | 有效会话可签到 |
+| GitHub 浏览器交接 | `oauth` | 浏览器登录 AnyRouter 后导入本站 `self` 请求 | 新版 Bearer 仅余额／累计；旧 Cookie 支持今日消耗 | 仅兼容旧 Cookie 签到 |
+| LinuxDO 浏览器交接 | `oauth` | 同上，不回放被页面消费的 OAuth code | 同上 | 同上 |
+| 浏览器会话 | `oauth` | 本站 `/api/user/self` 的 cURL／JSON 导出 | 同上 | 同上 |
 | 系统访问令牌 | `oauth` | 本站系统令牌与正整数用户 ID | 有 | 不支持，无 Session Cookie |
 | 模型 API Key | `api` | 已有模型 Key | 仅累计消费接口可用时显示累计消耗 | 不支持 |
 
@@ -72,13 +72,15 @@ magpie quota anyrouter --json
 
 ### GitHub / LinuxDO / 浏览器会话
 
-在 `https://anyrouter.top/login` 完成正常浏览器登录和人工验证。打开 DevTools → Network，找到本站 `GET /api/user/self`，复制 cURL（bash）并粘贴到 **本机 magpie 的交接框**。也接受：
+在 [AnyRouter 登录页](<https://anyrouter.top/sign-in>) 完成浏览器登录与人工验证。打开 DevTools → Network，进入个人资料页，找到成功的 `GET /api/user/self`，选择 **Copy as cURL (bash)**，立即粘贴到 **本机 Magpie 的交接框**。不要复制 `/api/user/auth/refresh`。新版也接受以下 JSON（占位文本不是真实凭据，`userId` 可选）：
 
 ```json
-{"cookie":"session=VALUE_FROM_YOUR_BROWSER; acw_tc=VALUE_FROM_YOUR_BROWSER","userId":"123"}
+{"authorization":"Bearer VALUE_FROM_SELF_REQUEST","userId":"123"}
 ```
 
-这是格式示例，不是真实凭据。必须替换成你自己的本站 Cookie 和正整数 UID。插件只解析文本，不执行 cURL、shell 命令或远程脚本；不接受 GitHub／LinuxDO 本身的 Cookie。可导入的浏览器客户端头仅用于本站接口，不进入模型请求。
+- 新版只导入短期 Bearer，用服务端响应核对 UID，**不导入浏览器 Cookie、不自动刷新**。令牌被拒绝时，从浏览器新复制一次成功的 `self` 请求。旧格式 `{cookie,userId}` 仍可用于接受旧会话的后端，但旧 Cookie 不能转换成新版 Bearer。
+- 这条路径目前只读余额与累计消耗，不请求新版签到、今日统计、站外用量或旧 Key 发现接口。重新连接同一账号且仍要推理时，请在授权表单另填你已有的完整模型 Key；只填 Key ID 不够。若只需要推理，可使用独立的「模型 API Key」入口。
+- 插件只解析文本，不执行 cURL、shell 命令或远程脚本；站点凭据和浏览器客户端头不进入模型请求。
 
 **导出等同于登录凭据，不要发到聊天、Issue、公开日志或仓库。**
 

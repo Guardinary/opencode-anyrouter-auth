@@ -174,7 +174,27 @@ test("installed host RPC: login prompts, jar persistence, rotation/check-in, mis
   assert.equal(JSON.stringify(await storedAuth(fixture)).includes("synthetic-external-only"), false);
   fixture.state.logs[0].user_id = 124;
   await assert.rejects(rpc("calls", { provider: "anyrouter", account: "anyrouter", since: timestamp * 1000 }), /身份|日志/);
-  t.diagnostic("Isolated host RPC: account lifecycle, one inference fetch and external-only Key log normalization/deduplication/identity rejection verified.");
+  fixture.state.browserBearer = "synthetic.host.console-token";
+  const bearerStart = await rpc("authorize", { provider: "anyrouter", method: 3, inputs: { modelKey: apiKey }, proxy: "direct" });
+  const bearerDone = await rpc("callback", { session: bearerStart.result.session, code: `curl 'https://anyrouter.top/api/user/self' -H 'Authorization: Bearer ${fixture.state.browserBearer}' -b 'synthetic_refresh=never-import'` });
+  assert.equal(bearerDone.result.ok, true, bearerDone.result.error);
+  assert.equal(bearerDone.result.account, sessionDone.result.account);
+  const beforeBearer = fixture.requests.length;
+  const modernQuota = await rpc("usage", { provider: "anyrouter", account: bearerDone.result.account, proxy: "direct" });
+  assert.equal(modernQuota.result.balance, "$24.691356");
+  const afterBearer = fixture.requests.slice(beforeBearer);
+  // Magpie may finish a queued model discovery after the login callback.
+  assert.deepEqual(afterBearer.filter(req => !req.path.startsWith("/v1/")).map(req => req.path), ["/api/user/self"]);
+  for (const req of afterBearer.filter(req => req.path.startsWith("/v1/"))) {
+    assert.equal(req.path, "/v1/models");
+    assert.equal(req.headers.authorization, `Bearer ${apiKey}`);
+  }
+  const modernRecord = (await storedAuth(fixture))[bearerDone.result.account];
+  assert.equal(readAccount(modernRecord).browserAccessToken, fixture.state.browserBearer);
+  assert.equal(modernRecord.access, apiKey);
+  assert.equal(readAccount(modernRecord).sessionState, undefined);
+  assert.doesNotMatch(modernRecord.refresh, /never-import|not-for-plugin/);
+  t.diagnostic("Isolated host RPC: legacy and Bearer quota, account lifecycle, one inference fetch and external-only log normalization verified.");
 }, { provider: { anyrouter: { externalUsageKeyIds: [8] } } }));
 
 test("installed host RPC: authoritative account models, config/runtime SDKs, fallback/empty lists and independent switches", {
