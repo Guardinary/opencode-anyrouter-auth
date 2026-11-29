@@ -211,7 +211,17 @@ test("installed host RPC: login prompts, jar persistence, rotation/check-in, mis
   assert.equal(patQuota.balance, "$24.691356");
   assert.match(patQuota.windows[2].display, /^\$0\.50.*消费日志汇总/);
   assert.equal((await storedAuth(fixture))[patDone.result.account].access, apiKey);
-  t.diagnostic("Isolated host RPC: legacy, PAT and browser quota, account lifecycle and external-only log normalization verified.");
+  fixture.state.modernPasswordLogin = true;
+  const beforeModernPassword = fixture.requests.length;
+  const modernPasswordStart = await rpc("authorize", { provider: "anyrouter", method: 0, inputs: { ...answers, savePassword: "yes", modelKey: apiKey }, proxy: "direct" });
+  const modernPasswordDone = await rpc("callback", { session: modernPasswordStart.result.session });
+  assert.equal(modernPasswordDone.result.ok, true, modernPasswordDone.result.error);
+  const freshRecord = (await storedAuth(fixture))[modernPasswordDone.result.account];
+  assert.equal(readAccount(freshRecord).browserAccessToken, fixture.state.browserBearer);
+  assert.doesNotMatch(freshRecord.refresh, /site-password|never-persist/);
+  const modernLoginRequests = fixture.requests.slice(beforeModernPassword).filter(req => req.path.startsWith("/api/user/"));
+  assert.deepEqual(modernLoginRequests.map(req => `${req.method} ${req.path}`), ["POST /api/user/login", "GET /api/user/self"]);
+  t.diagnostic("Isolated host RPC: legacy and modern password login, PAT and browser quota, and external-only log normalization verified.");
 }, { provider: { anyrouter: { externalUsageKeyIds: [8] } } }));
 
 test("installed host RPC: authoritative account models, config/runtime SDKs, fallback/empty lists and independent switches", {
@@ -357,7 +367,17 @@ test("installed host RPC: authoritative account models, config/runtime SDKs, fal
   const sameCalls = (await rpc("calls", { provider: "anyrouter", account: "anyrouter", since: sameTimestamp * 1000 })).result.calls;
   assert.deepEqual(sameCalls.map(call => call.rid), ["anyrouter:123:log:9402", "anyrouter:123:log:9403"]);
   assert.equal(JSON.stringify(await storedAuth(fixture)).includes("synthetic same-key"), false);
-  t.diagnostic("Real host normalization: native Gemini, authoritative models, pricing cache, independent switches, automatic Key exclusion and optional same-Key matching verified.");
+  fixture.state.browserBearer = `nap_${"SyntheticLogFixture".padEnd(43, "x")}`;
+  const modernAuth = saveAccount({ mode: "access-token", site: "top", siteURL: "https://anyrouter.top", userId: "123", browserAccessToken: fixture.state.browserBearer });
+  await rpc("import", { provider: "anyrouter", key: "anyrouter", auth: modernAuth });
+  fixture.state.logs = [{ ...fixture.state.logs[0], id: 1, request_id: "synthetic-stable-log-request",
+    other: '{"cache_tokens":30,"cache_creation_tokens":40,"cache_write_tokens":40}' }];
+  const modernCalls = (await rpc("calls", { provider: "anyrouter", account: "anyrouter", since: sameTimestamp * 1000 })).result.calls;
+  assert.equal(modernCalls.length, 1);
+  assert.match(modernCalls[0].rid, /^anyrouter:123:req:[a-f0-9]{64}$/);
+  assert.deepEqual([modernCalls[0].in, modernCalls[0].cache_read, modernCalls[0].cache_write], [30, 30, 40]);
+  assert.doesNotMatch(JSON.stringify(modernCalls), /synthetic-stable-log-request/);
+  t.diagnostic("Real host normalization: native Gemini, model authority, pricing cache, compatibility switches and modern request-ID synchronization verified.");
 }, { provider: { anyrouter: { npm: "@ai-sdk/anthropic", api: "https://anyrouter.top/v1", pricingGroup: "default", models: {
   friendly: { id: "gpt-override", cost: { input: 0, output: 3 }, provider: { npm: "@ai-sdk/openai-compatible", api: "https://anyrouter.top/v1" }, reasoning: false, attachment: false, tool_call: false, modalities: { input: ["text"], output: ["text"] } },
   disabled: { disabled: true }, manual: { provider: { npm: "@ai-sdk/openai" } },

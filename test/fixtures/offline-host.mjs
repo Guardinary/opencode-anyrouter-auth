@@ -58,8 +58,15 @@ export async function openOfflineFixture(bun) {
       }
       const authorized = !state.expiredSession && req.headers["new-api-user"] === "123" &&
         (String(req.headers.cookie ?? "").split(/;\s*/).includes(`session=${state.cookie}`) || req.headers.authorization === "synthetic-system-token");
-      if (url.pathname === "/api/status") return send({ success: true, data: { turnstile_check: false, quota_per_unit: 500000 } });
+      if (url.pathname === "/api/status") return send({ success: true, data: { turnstile_check: false, quota_per_unit: 500000,
+        ...(state.modernPasswordLogin ? { password_login_enabled: true, password_login_encryption_enabled: false } : {}) } });
       if (url.pathname === "/api/user/login" && req.method === "POST") {
+        if (state.modernPasswordLogin) {
+          const exp = Math.floor(Date.now() / 1000) + 900;
+          state.browserBearer = `eyJhbGciOiJIUzI1NiJ9.${Buffer.from(JSON.stringify({ exp })).toString("base64url")}.synthetic-signature`;
+          return send({ success: true, data: { access_token: state.browserBearer, token_type: "Bearer", access_expires_at: exp, user: profile } }, 200,
+            { "set-cookie": "synthetic_refresh=never-persist; Path=/api/user/auth; HttpOnly" });
+        }
         state.cookie = "s123";
         return send({ success: true, data: profile }, 200, { "set-cookie": "session=s123; Path=/; HttpOnly" });
       }

@@ -13,10 +13,10 @@ const item = id => ({ id, user_id: 123, type: 2, token_id: 8, created_at: time, 
   prompt_tokens: 100, completion_tokens: 20, other: '{"cache_tokens":30}', content: "private synthetic prompt" });
 const page = (items, total = items.length, page = 1) => json({ items, total, page, page_size: 100 });
 function deferred() { let resolve; const promise = new Promise(r => { resolve = r; }); return { promise, resolve }; }
-async function harness(steps, { config = { externalUsageKeyIds: [8] }, failSave = false, options = {} } = {}) {
-  let auth = saveAccount(state(), {}, now);
+async function harness(steps, { config = { externalUsageKeyIds: [8] }, failSave = false, options = {}, auto = false, account = state() } = {}) {
+  let auth = saveAccount(account, {}, now);
   const requests = [], writes = [];
-  const hooks = await createProvider({ client: { auth: { set: async ({ body }) => {
+  const hooks = await createProvider({ magpie: { option: (_id, name) => auto && name === "site-external-usage" }, client: { auth: { set: async ({ body }) => {
     writes.push(body); if (failSave) throw new Error("synthetic storage failure"); auth = body;
   } } } }, options, { now: () => now, fetchImpl: async (url, init) => {
     requests.push({ path: new URL(url).pathname, init });
@@ -75,6 +75,78 @@ test("invalid external Key config and pre-aborted hook do not read the account o
   const controller = new AbortController(); controller.abort(new Error("synthetic stopped"));
   await assert.rejects(h.hooks.auth.calls(() => assert.fail("no auth read"), {}, { since: 0, signal: controller.signal }), /synthetic stopped/);
   assert.equal(h.requests.length, 0);
+});
+
+const modernAccount = state({ key: "", keyId: "", browserAccessToken: "synthetic-console-token" });
+const modernRow = (id, request_id, extra = {}) => ({ ...item(id), request_id, ...extra });
+const modernOptions = { config: {}, auto: true, account: modernAccount };
+
+test("modern balance-only sync uses stable hashed request identity when a display id moves", async () => {
+  const requested = "synthetic.request.identity";
+  const h = await harness([profile(), page([modernRow(1, requested)]), profile(), page([modernRow(2, requested)])], modernOptions);
+  const first = (await h.hooks.auth.calls(h.getAuth, {}, { since: time * 1000 })).calls[0];
+  const second = (await h.hooks.auth.calls(h.getAuth, {}, { since: time * 1000 })).calls[0];
+  assert.equal(first.rid, second.rid);
+  assert.match(first.rid, /^anyrouter:123:req:[a-f0-9]{64}$/);
+  assert.equal(JSON.stringify(first).includes(requested), false);
+  assert.equal(JSON.stringify(first).includes("private synthetic prompt"), false);
+  assert.equal(first.in, 70);
+  assert.deepEqual(h.requests.map(r => r.path), ["/api/user/self", "/api/log/self", "/api/user/self", "/api/log/self"]);
+  assert.equal(h.requests.every(r => r.init.headers.get("authorization") === "Bearer synthetic-console-token" && !r.init.headers.has("cookie") && !r.init.headers.has("new-api-user")), true);
+});
+
+test("modern sync separates inclusive cache writes and keeps Anthropic input exclusive", async () => {
+  const rows = [
+    modernRow(1, "inclusive-request", { model_name: "claude-relayed", other: { cache_tokens: 30, cache_creation_tokens: 40, cache_write_tokens: 40 } }),
+    modernRow(2, "overlapping-prefix", { other: { cache_tokens: 30, cache_creation_tokens: 90 } }),
+    modernRow(3, "split-cache-write", { other: { usage_semantic: "anthropic", cache_tokens: 30, cache_creation_tokens: 40,
+      cache_creation_tokens_5m: 25, cache_creation_tokens_1h: 30, cache_write_tokens: 55 } }),
+  ];
+  const h = await harness([profile(), page(rows)], modernOptions);
+  const { calls } = await h.hooks.auth.calls(h.getAuth, {}, { since: time * 1000 });
+  assert.deepEqual(calls.map(c => [c.in, c.cache_read, c.cache_write, c.cost]), [
+    [30, 30, 40, 0.000002], [0, 30, 90, 0.000002], [100, 30, 55, 0.000002],
+  ]);
+});
+
+test("modern sync rejects malformed, conflicting or ambiguous cache evidence before publishing any row", async () => {
+  for (const other of [
+    { cache_tokens: 30, cache_creation_tokens: null },
+    { cache_tokens: 30, cache_creation_tokens: 40, cache_write_tokens: 41 },
+    { cache_tokens: 30, claude: true, usage_semantic: "openai" },
+    { cache_tokens: 30, cache_creation_tokens_5m: 1 },
+    { cache_tokens: 101, cache_write_tokens: 1 },
+    { cache_tokens: 30, claude: true, cache_creation_tokens_5m: Number.MAX_SAFE_INTEGER, cache_creation_tokens_1h: 1 },
+  ]) {
+    const h = await harness([profile(), page([modernRow(1, "valid-request"), modernRow(2, "invalid-request", { other })])], modernOptions);
+    await assert.rejects(h.hooks.auth.calls(h.getAuth, {}, { since: time * 1000 }), /缓存/);
+    assert.equal(h.writes.length, 0);
+  }
+});
+
+test("modern sync fails closed on absent or repeated stable identity and with a model key or advanced whitelist", async () => {
+  for (const rows of [[modernRow(1)], [modernRow(1, "duplicate-request"), modernRow(2, "duplicate-request")]]) {
+    const h = await harness([profile(), page(rows)], modernOptions);
+    await assert.rejects(h.hooks.auth.calls(h.getAuth, {}, { since: time * 1000 }), /request_id|重复/);
+  }
+  for (const options of [{ ...modernOptions, account: { ...modernAccount, key: "sk-synthetic-bound" } }, { ...modernOptions, config: { externalUsageKeyIds: [8] } }]) {
+    const h = await harness([], options);
+    await assert.rejects(h.hooks.auth.calls(h.getAuth, {}, { since: time * 1000 }), /暂不支持/);
+    assert.deepEqual(h.requests, []);
+  }
+});
+
+test("modern initial sync is bounded and an old nonzero cursor is refused without a partial import", async () => {
+  const h = await harness([profile(), page([modernRow(1, "synthetic-recent-request")])], modernOptions);
+  assert.equal((await h.hooks.auth.calls(h.getAuth, {}, { since: 0 })).calls.length, 1);
+  await assert.rejects(h.hooks.auth.calls(h.getAuth, {}, { since: now - 86400001 }), /24 小时/);
+  assert.equal(h.requests.length, 2);
+});
+
+test("legacy authorization never publishes possible modern display IDs under the legacy cursor", async () => {
+  const h = await harness([profile(), metadata(), page([modernRow(1, "synthetic-display-request")])]);
+  await assert.rejects(h.hooks.auth.calls(h.getAuth, {}, { since: time * 1000 }), /展示序号/);
+  assert.equal(h.requests.length, 3);
 });
 
 test("native API-key-only login cannot import console calls or leak model credentials into site requests", async () => {
