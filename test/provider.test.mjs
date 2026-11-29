@@ -145,10 +145,11 @@ test("an existing provider configuration is preserved, not overwritten", async (
   assert.deepEqual(Object.keys(cfg.provider).sort(), ["anyrouter", "other"]);
 });
 
-test("the plugin exposes the daily-spend toggle and six existing options without a legacy retry filter switch", async () => {
+test("the plugin exposes separate daily-spend defaults without a legacy retry filter switch", async () => {
   const hooks = await createProvider();
   assert.deepEqual(hooks.auth.options.map(option => option.key), [
     "site-today-spend",
+    "site-pat-today-spend",
     "site-external-usage",
     "site-external-same-key",
     "send-codex-headers",
@@ -456,6 +457,7 @@ test("the published plugin entry builds the same provider without an internal re
   assert.equal(hooks.auth.methods.length, 6);
   assert.deepEqual(hooks.auth.options.map(option => option.key), [
     "site-today-spend",
+    "site-pat-today-spend",
     "site-external-usage",
     "site-external-same-key",
     "send-codex-headers",

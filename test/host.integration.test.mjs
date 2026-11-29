@@ -207,9 +207,18 @@ test("installed host RPC: login prompts, jar persistence, rotation/check-in, mis
   const patDone = await rpc("callback", { session: patStart.result.session });
   assert.equal(patDone.result.ok, true, patDone.result.error);
   assert.equal(patDone.result.account, sessionDone.result.account);
+  await rpc("setProviderOptions", { options: { anyrouter: {} } });
+  const beforePatQuota = fixture.requests.length;
   const patQuota = (await rpc("usage", { provider: "anyrouter", account: patDone.result.account, proxy: "direct" })).result;
   assert.equal(patQuota.balance, "$24.691356");
   assert.match(patQuota.windows[2].display, /^\$0\.50.*消费日志汇总/);
+  assert.deepEqual(fixture.requests.slice(beforePatQuota).filter(r => r.path.startsWith("/api/")).map(r => r.path), ["/api/user/self", "/api/log/self"]);
+  await rpc("setProviderOptions", { options: { anyrouter: { "site-pat-today-spend": false, "site-today-spend": true } } });
+  const beforePatOptOut = fixture.requests.length;
+  const patBalanceOnly = (await rpc("usage", { provider: "anyrouter", account: patDone.result.account, proxy: "direct" })).result;
+  assert.equal(patBalanceOnly.balance, "$24.691356");
+  assert.deepEqual(patBalanceOnly.windows.map(w => w.name), ["累计消耗", "余额"]);
+  assert.deepEqual(fixture.requests.slice(beforePatOptOut).filter(r => r.path.startsWith("/api/")).map(r => r.path), ["/api/user/self"]);
   assert.equal((await storedAuth(fixture))[patDone.result.account].access, apiKey);
   fixture.state.modernPasswordLogin = true;
   const beforeModernPassword = fixture.requests.length;

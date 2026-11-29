@@ -46,7 +46,7 @@ magpie quota anyrouter --json
 | GitHub 浏览器交接 | `oauth` | 浏览器登录 AnyRouter 后导入本站 `self` 请求 | 余额／累计；今日消耗需单独开启 | 仅兼容旧 Cookie 签到 |
 | LinuxDO 浏览器交接 | `oauth` | 同上，不回放被页面消费的 OAuth code | 同上 | 同上 |
 | 浏览器会话 | `oauth` | 本站 `/api/user/self` 的 cURL／JSON 导出 | 同上 | 同上 |
-| 个人访问令牌（PAT）／旧版系统令牌 | `oauth` | `nap_` PAT 或旧版令牌＋正整数 UID | 余额／累计；今日消耗需单独开启 | 不支持 |
+| 个人访问令牌（PAT）／旧版系统令牌 | `oauth` | `nap_` PAT 或旧版令牌＋正整数 UID | 余额／累计；PAT 默认查询今日消耗，旧令牌需手动开启 | 不支持 |
 | 模型 API Key | `api` | 已有模型 Key | 仅累计消费接口可用时显示累计消耗 | 不支持 |
 
 ### 已有模型 Key 与 ID
@@ -61,7 +61,7 @@ magpie quota anyrouter --json
 
 ### 个人访问令牌（PAT）
 
-在 AnyRouter 控制台手动创建专用 PAT，设定过期时间。只查余额和累计消耗时，按 [New API 官方契约](<https://github.com/QuantumNous/new-api/blob/main/docs/authentication.md>) 勾选 `profile:read`；开启「查询站点今日消耗」或「同步站外用量」时再勾选 `usage:read`。不需要 `api_key:read` 或全权限。
+在 AnyRouter 控制台手动创建专用 PAT，设定过期时间。按 [New API 官方契约](<https://github.com/QuantumNous/new-api/blob/main/docs/authentication.md>)，`profile:read` 用于余额和累计消耗，`usage:read` 用于默认开启的今日消耗和手动开启的站外同步。只想查余额和累计消耗时，可只授予 `profile:read`，并关闭「查询站点今日消耗（PAT 账号）」。不需要 `api_key:read` 或全权限。
 
 在 Magpie 选择「个人访问令牌（PAT）／旧版系统令牌」，填入 `nap_` 开头的 PAT。新版 PAT 可留空用户 ID；插件从本站 `self` 获取并验证 UID，填写 UID 时必须一致。旧版系统令牌仍须填写正整数 UID。PAT 不用于推理、签到或读取模型密钥；需要推理时请另填完整模型 Key，不用 PAT 或仅填 Key ID 代替。插件不创建、删除或轮换令牌。
 
@@ -109,7 +109,7 @@ GET /api/user/self（被拒绝）→ GET /api/status → 一次 POST /api/user/l
 
 ## 余额、累计消耗与今日消耗
 
-站点账号默认只查询一次 `/api/user/self`：余额取 `quota`，累计消费取 `used_quota`。GUI 的 **查询站点今日消耗**（`site-today-spend`）默认关闭；开启后才额外查询北京时间今日 `type=2` 消费统计。
+站点账号通过 `/api/user/self` 读取余额 `quota` 和累计消耗 `used_quota`。使用 PAT 时，**查询站点今日消耗（PAT 账号）**默认开启；非 PAT 账号的同类开关默认关闭。只有对应开关开启时，才额外读取北京时间今日 `type=2` 消费统计。PAT 缺少 `usage:read` 时仍显示余额和累计消耗，并提示今日消耗缺少权限。
 
 - 同凭据并发额度读取合并；取消一个调用者不影响其他调用者，全部取消才停止共享请求。签到不合并结果。
 - 成功额度读取缓存 60 秒；缓存文本保留实际采样时间，不因刷新改写。新登录、Key／凭据更改、Cookie 到期和今日窗口跨北京时间午夜不会复用旧样本。
@@ -193,7 +193,8 @@ Magpie `auth.calls` 默认返回空列表，不发送请求。普通用户在 GU
 
 | Provider 开关 | 默认 | 作用 |
 | --- | --- | --- |
-| `site-today-spend` | **关** | 额外查询北京时间今日消耗；限流即停止 |
+| `site-today-spend` | **关** | 仅为非 PAT 账号额外查询北京时间今日消耗 |
+| `site-pat-today-spend` | **开** | 仅为 PAT 账号查询北京时间今日消耗；需要 `usage:read`，限流即停止 |
 | `site-external-usage` | **关** | 自动排除当前 Key 后同步其他 Key／余额专用账号日志；需确认来源与重复计账限制 |
 | `site-external-same-key` | **关** | 需同时开启站外同步；同 Key 最近用量尽力匹配，需确认重复／漏记风险 |
 | `send-codex-headers` | 开 | 仅 Responses 的 Codex 客户端头与兼容字段，不影响 Claude |

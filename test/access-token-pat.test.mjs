@@ -10,9 +10,9 @@ const now = Date.parse("2026-11-29T18:00:00+08:00");
 const reply = (data, status = 200) => Response.json(data, { status });
 const profile = () => reply({ success: true, data: { id: 41, username: "synthetic-user", quota: 500000, used_quota: 0 } });
 
-async function fixture(send, { daily = false } = {}) {
+async function fixture(send, { daily, nonPatDaily = false } = {}) {
   const requests = [];
-  const hooks = await createProvider({ magpie: { option: (_id, key) => key === "site-today-spend" && daily } }, {}, {
+  const hooks = await createProvider({ magpie: { option: (_id, key) => key === "site-pat-today-spend" ? daily : key === "site-today-spend" && nonPatDaily } }, {}, {
     now: () => now,
     async fetchImpl(url, init) {
       const path = new URL(url).pathname;
@@ -31,8 +31,8 @@ async function fixture(send, { daily = false } = {}) {
   } };
 }
 
-test("a modern system PAT needs no supplied UID or model key and stays on read-only console routes", async () => {
-  const f = await fixture(path => path === "/api/user/self" ? profile() : reply({ success: true, data: { page: 1, page_size: 100, total: 1, items: [{ id: 7, user_id: 41, type: 2, quota: 125000, created_at: now / 1000 }] } }), { daily: true });
+test("a modern PAT needs no UID or model key and reads daily spend by default", async () => {
+  const f = await fixture(path => path === "/api/user/self" ? profile() : reply({ success: true, data: { page: 1, page_size: 100, total: 1, items: [{ id: 7, user_id: 41, type: 2, quota: 125000, created_at: now / 1000 }] } }));
   const result = await f.login({ accessToken: pat });
   assert.equal(result.type, "success", result.error);
   assert.deepEqual(f.requests, ["/api/user/self"]);
@@ -47,6 +47,28 @@ test("a modern system PAT needs no supplied UID or model key and stays on read-o
   assert.equal(quota.balance, "$1.00");
   assert.match(quota.windows.find(w => w.name === "今日消耗")?.display ?? "", /^\$0\.25/);
   assert.equal((await f.hooks.auth.checkin(getAuth)).outcome, "ineligible");
+  assert.deepEqual(await f.hooks.auth.calls(getAuth), { calls: [] });
+  assert.deepEqual(f.requests, ["/api/user/self", "/api/user/self", "/api/log/self"]);
+});
+
+test("the PAT daily toggle explicitly disables log requests without affecting balance", async () => {
+  const f = await fixture(profile, { daily: false, nonPatDaily: true });
+  const record = await f.login({ accessToken: pat });
+  assert.equal(record.type, "success", record.error);
+  const quota = await f.hooks.auth.usage(async () => ({ ...record, type: "oauth" }));
+  assert.equal(quota.balance, "$1.00");
+  assert.deepEqual(quota.windows.map(w => w.name), ["累计消耗", "余额"]);
+  assert.deepEqual(f.requests, ["/api/user/self", "/api/user/self"]);
+});
+
+test("PAT daily spend still honors shared HTTP429 cooldown without retrying logs", async () => {
+  const f = await fixture(path => path === "/api/user/self" ? profile() : new Response(null, { status: 429, headers: { "retry-after": "180" } }));
+  const record = await f.login({ accessToken: pat });
+  const getAuth = async () => ({ ...record, type: "oauth" });
+  const quota = await f.hooks.auth.usage(getAuth);
+  assert.equal(quota.balance, "$1.00");
+  assert.match(quota.windows.find(w => w.name === "今日消耗")?.display ?? "", /限流.*180/);
+  assert.match((await f.hooks.auth.usage(getAuth)).error ?? "", /限流.*180/);
   assert.deepEqual(f.requests, ["/api/user/self", "/api/user/self", "/api/log/self"]);
 });
 
@@ -64,7 +86,7 @@ test("scope denial distinguishes profile from usage without echoing the token", 
   const profileDenied = await fixture(denied);
   const error = await profileDenied.login({ accessToken: pat });
   assert.equal(error.type, "failed"); assert.match(error.error, /profile:read/); assert.equal(error.error.includes(pat), false);
-  const logDenied = await fixture(path => path === "/api/user/self" ? profile() : denied(), { daily: true });
+  const logDenied = await fixture(path => path === "/api/user/self" ? profile() : denied());
   const auth = await logDenied.login({ accessToken: pat });
   assert.equal(auth.type, "success", auth.error);
   const usage = await logDenied.hooks.auth.usage(async () => ({ ...auth, type: "oauth" }));
