@@ -377,7 +377,15 @@ test("installed host RPC: authoritative account models, config/runtime SDKs, fal
   assert.match(modernCalls[0].rid, /^anyrouter:123:req:[a-f0-9]{64}$/);
   assert.deepEqual([modernCalls[0].in, modernCalls[0].cache_read, modernCalls[0].cache_write], [30, 30, 40]);
   assert.doesNotMatch(JSON.stringify(modernCalls), /synthetic-stable-log-request/);
-  t.diagnostic("Real host normalization: native Gemini, model authority, pricing cache, compatibility switches and modern request-ID synchronization verified.");
+  const oldTimestamp = sameTimestamp - 2 * 86400 - 600;
+  fixture.state.logs.push({ ...fixture.state.logs[0], created_at: oldTimestamp, request_id: "synthetic-old-log-request" });
+  const beforeCatchup = fixture.requests.length;
+  const caughtUp = (await rpc("calls", { provider: "anyrouter", account: "anyrouter", since: oldTimestamp * 1000, proxy: "direct" })).result.calls;
+  assert.deepEqual(caughtUp.map(c => c.t), [sameTimestamp * 1000, oldTimestamp * 1000]);
+  assert.equal(caughtUp[0].rid, modernCalls[0].rid);
+  assert.notEqual(caughtUp[1].rid, caughtUp[0].rid);
+  assert.deepEqual(fixture.requests.slice(beforeCatchup).map(r => r.path), ["/api/user/self", "/api/log/self", "/api/log/self", "/api/log/self"]);
+  t.diagnostic("Real host normalization: native Gemini, model authority, pricing cache, compatibility switches and modern request-ID catch-up verified.");
 }, { provider: { anyrouter: { npm: "@ai-sdk/anthropic", api: "https://anyrouter.top/v1", pricingGroup: "default", models: {
   friendly: { id: "gpt-override", cost: { input: 0, output: 3 }, provider: { npm: "@ai-sdk/openai-compatible", api: "https://anyrouter.top/v1" }, reasoning: false, attachment: false, tool_call: false, modalities: { input: ["text"], output: ["text"] } },
   disabled: { disabled: true }, manual: { provider: { npm: "@ai-sdk/openai" } },

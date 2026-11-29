@@ -19,7 +19,8 @@ async function harness(steps, { config = { externalUsageKeyIds: [8] }, failSave 
   const hooks = await createProvider({ magpie: { option: (_id, name) => auto && name === "site-external-usage" }, client: { auth: { set: async ({ body }) => {
     writes.push(body); if (failSave) throw new Error("synthetic storage failure"); auth = body;
   } } } }, options, { now: () => now, fetchImpl: async (url, init) => {
-    requests.push({ path: new URL(url).pathname, init });
+    const target = new URL(url);
+    requests.push({ path: target.pathname, query: target.searchParams, init });
     assert.equal(init.method, "GET"); assert.equal(init.body, undefined);
     assert.equal(new URL(url).origin, "https://anyrouter.top"); assert.equal(init.redirect, "manual");
     const next = steps.shift(); assert.ok(next, "unexpected extra request"); return typeof next === "function" ? next() : next;
@@ -136,10 +137,60 @@ test("modern sync fails closed on absent or repeated stable identity and with a 
   }
 });
 
-test("modern initial sync is bounded and an old nonzero cursor is refused without a partial import", async () => {
+test("modern initial sync remains bounded and a cursor older than seven days makes no request", async () => {
   const h = await harness([profile(), page([modernRow(1, "synthetic-recent-request")])], modernOptions);
   assert.equal((await h.hooks.auth.calls(h.getAuth, {}, { since: 0 })).calls.length, 1);
-  await assert.rejects(h.hooks.auth.calls(h.getAuth, {}, { since: now - 86400001 }), /24 小时/);
+  await assert.rejects(h.hooks.auth.calls(h.getAuth, {}, { since: now - 7 * 86400000 - 1 }), /7 天/);
+  assert.equal(h.requests.length, 2);
+});
+
+test("modern stale cursor catches up across disjoint seconds, including an empty window", async () => {
+  const newest = Math.floor(now / 1000), boundary = newest - 86400 + 1, since = (boundary - 86402) * 1000 + 1;
+  const h = await harness([
+    profile(), page([modernRow(1, "boundary-inclusive", { created_at: boundary })]), page([]),
+    page([modernRow(1, "after-cursor-second", { created_at: boundary - 86401 }), modernRow(2, "before-cursor-ms", { created_at: boundary - 86402 })]),
+  ], modernOptions);
+  const { calls } = await h.hooks.auth.calls(h.getAuth, {}, { since });
+  assert.deepEqual(calls.map(c => c.t), [boundary * 1000, (boundary - 86401) * 1000]);
+  assert.deepEqual(h.requests.slice(1).map(r => [r.query.get("p"), Number(r.query.get("start_timestamp")), Number(r.query.get("end_timestamp"))]), [
+    ["1", boundary, newest], ["1", boundary - 86400, boundary - 1], ["1", boundary - 86402, boundary - 86401],
+  ]);
+});
+
+test("modern catch-up refuses partial import on later 429 and keeps the shared cooldown", async () => {
+  const h = await harness([profile(), page([modernRow(1, "newer-valid-row")]), new Response(null, { status: 429 })], modernOptions);
+  const since = now - 2 * 86400000;
+  await assert.rejects(h.hooks.auth.calls(h.getAuth, {}, { since }), /限流/);
+  await assert.rejects(h.hooks.auth.calls(h.getAuth, {}, { since }), /限流/);
+  assert.deepEqual(h.requests.map(r => r.path), ["/api/user/self", "/api/log/self", "/api/log/self"]);
+});
+
+test("modern catch-up accepts the exact seven-day limit even when all windows are empty", async () => {
+  const h = await harness([profile(), ...Array.from({ length: 7 }, () => page([]))], modernOptions);
+  assert.deepEqual(await h.hooks.auth.calls(h.getAuth, {}, { since: now - 7 * 86400000 }), { calls: [] });
+  assert.equal(h.requests.length, 8);
+});
+
+test("modern catch-up rejects a repeated stable request ID across otherwise complete windows", async () => {
+  const rows = [modernRow(1, "duplicate-across-windows"), modernRow(1, "duplicate-across-windows", { created_at: time - 86400 })];
+  const h = await harness([profile(), ...rows.map(row => page([row]))], modernOptions);
+  await assert.rejects(h.hooks.auth.calls(h.getAuth, {}, { since: (time - 86400) * 1000 }), /ID 重复/);
+  assert.equal(h.requests.length, 3);
+});
+
+test("modern catch-up shares one twenty-page budget across windows", async () => {
+  const rows = Array.from({ length: 1900 }, (_, i) => modernRow(i + 1, `synthetic-catchup-${i}`));
+  const pages = Array.from({ length: 19 }, (_, i) => page(rows.slice(i * 100, (i + 1) * 100), 1900, i + 1));
+  const older = Array.from({ length: 100 }, (_, i) => modernRow(i + 1, `synthetic-older-${i}`, { created_at: time - 86400 }));
+  const h = await harness([profile(), ...pages, page(older, 101)], modernOptions);
+  await assert.rejects(h.hooks.auth.calls(h.getAuth, {}, { since: now - 2 * 86400000 }), /20 页/);
+  assert.equal(h.requests.length, 21);
+});
+
+test("modern catch-up stops after the first page when advertised totals cannot fit the budget", async () => {
+  const rows = Array.from({ length: 100 }, (_, i) => modernRow(i + 1, `synthetic-dense-${i}`));
+  const h = await harness([profile(), page(rows, 2000)], modernOptions);
+  await assert.rejects(h.hooks.auth.calls(h.getAuth, {}, { since: now - 2 * 86400000 }), /20 页/);
   assert.equal(h.requests.length, 2);
 });
 
