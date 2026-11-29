@@ -13,7 +13,7 @@
 | 本站 Session 与 WAF Cookie | 官方 HTTPS 站点的账号／余额／签到请求，按精确 URL 作用域筛选 | 宿主账号 refresh 中的版本化 `sessionState` jar |
 | 本站密码 | 用户授权保存后，仅用于密码模式会话被拒绝后的单次认证 POST | 同一宿主账号记录；选择不保存则删除已知密码字段 |
 | 系统访问令牌（旧版） | 控制台接口的 `Authorization` 与 `New-Api-User` | 同一宿主账号记录 |
-| 新版浏览器 Bearer | 仅官方 `GET /api/user/self` 及同一操作内验证 UID 后的有界今日消费日志；不带浏览器 Cookie，不跟随重定向 | 仅在本人 UID 验证成功后写入宿主账号 `refresh`；不接管站点会话刷新 |
+| 新版 PAT／浏览器 Bearer | 仅官方 `GET /api/user/self` 及同一操作内验证 UID 后的有界今日消费日志；不带浏览器 Cookie，不跟随重定向 | 仅在本人 UID 验证成功后写入宿主账号 `refresh`；不接管站点会话刷新。PAT 仅授予所需只读权限 |
 | 模型 API Key | 官方 HTTPS origin 上允许的模型／模型列表／Key 账单接口 | 宿主原生 `key` 或 OAuth 记录的 `access` |
 | 浏览器客户端头 | 只限本站导入会话的账号请求 | 单独的 `siteHeaders` |
 | 自定义模型头 | 只限模型请求，不可覆盖受管认证、Cookie、Host、代理认证或长度字段 | 账号设置 |

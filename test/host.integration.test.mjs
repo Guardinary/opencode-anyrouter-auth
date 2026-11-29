@@ -197,7 +197,21 @@ test("installed host RPC: login prompts, jar persistence, rotation/check-in, mis
   assert.equal(modernRecord.access, apiKey);
   assert.equal(readAccount(modernRecord).sessionState, undefined);
   assert.doesNotMatch(modernRecord.refresh, /never-import|not-for-plugin/);
-  t.diagnostic("Isolated host RPC: legacy and Bearer quota, account lifecycle, one inference fetch and external-only log normalization verified.");
+  fixture.state.browserBearer = `nap_${"SyntheticHostFixture".padEnd(43, "x")}`;
+  const patInputs = { accessToken: fixture.state.browserBearer, modelKey: apiKey };
+  const patPrompt = (await rpc("prompt", { provider: "anyrouter", method: 4, inputs: { accessToken: fixture.state.browserBearer } })).result.prompt;
+  assert.equal(patPrompt.key, "userId");
+  const patStart = await rpc("authorize", { provider: "anyrouter", method: 4, inputs: { ...patInputs, userId: "" }, proxy: "direct" });
+  assert.equal(patStart.result.ok, true, patStart.result.error);
+  assert.equal(patStart.result.method, "auto");
+  const patDone = await rpc("callback", { session: patStart.result.session });
+  assert.equal(patDone.result.ok, true, patDone.result.error);
+  assert.equal(patDone.result.account, sessionDone.result.account);
+  const patQuota = (await rpc("usage", { provider: "anyrouter", account: patDone.result.account, proxy: "direct" })).result;
+  assert.equal(patQuota.balance, "$24.691356");
+  assert.match(patQuota.windows[2].display, /^\$0\.50.*消费日志汇总/);
+  assert.equal((await storedAuth(fixture))[patDone.result.account].access, apiKey);
+  t.diagnostic("Isolated host RPC: legacy, PAT and browser quota, account lifecycle and external-only log normalization verified.");
 }, { provider: { anyrouter: { externalUsageKeyIds: [8] } } }));
 
 test("installed host RPC: authoritative account models, config/runtime SDKs, fallback/empty lists and independent switches", {

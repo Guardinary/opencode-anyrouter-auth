@@ -46,7 +46,7 @@ magpie quota anyrouter --json
 | GitHub 浏览器交接 | `oauth` | 浏览器登录 AnyRouter 后导入本站 `self` 请求 | 余额／累计；今日消耗需单独开启 | 仅兼容旧 Cookie 签到 |
 | LinuxDO 浏览器交接 | `oauth` | 同上，不回放被页面消费的 OAuth code | 同上 | 同上 |
 | 浏览器会话 | `oauth` | 本站 `/api/user/self` 的 cURL／JSON 导出 | 同上 | 同上 |
-| 系统访问令牌 | `oauth` | 本站系统令牌与正整数用户 ID | 有 | 不支持，无 Session Cookie |
+| 个人访问令牌（PAT）／旧版系统令牌 | `oauth` | `nap_` PAT 或旧版令牌＋正整数 UID | 余额／累计；今日消耗需单独开启 | 不支持 |
 | 模型 API Key | `api` | 已有模型 Key | 仅累计消费接口可用时显示累计消耗 | 不支持 |
 
 ### 已有模型 Key 与 ID
@@ -59,7 +59,11 @@ magpie quota anyrouter --json
 - 裸 Key 的站点返回值会规范成 `sk-…`；含空白、掩码、控制字符或非 ASCII 的模型 Key 不被当作可用凭据。
 - 余额专用账号的账号模型列表为空；推理本地返回 HTTP 400 `anyrouter_missing_api_key`，不发送占位符。
 
-系统访问令牌不是模型 Key。插件不请求 `/api/user/token` 生成／重置系统令牌，也不创建、删除或轮换模型 Key。
+### 个人访问令牌（PAT）
+
+在 AnyRouter 控制台手动创建专用 PAT，设定过期时间。只查余额和累计消耗时，按 [New API 官方契约](<https://github.com/QuantumNous/new-api/blob/main/docs/authentication.md>) 勾选 `profile:read`；开启「查询站点今日消耗」时再勾选 `usage:read`。不建议授予全权限。
+
+在 Magpie 选择「个人访问令牌（PAT）／旧版系统令牌」，填入 `nap_` 开头的 PAT。新版 PAT 可留空用户 ID；插件从本站 `self` 获取并验证 UID，填写 UID 时必须一致。旧版系统令牌仍须填写正整数 UID。PAT 不用于推理、签到或读取模型密钥；需要推理时请另填完整模型 Key，不用 PAT 或仅填 Key ID 代替。插件不创建、删除或轮换令牌。
 
 ### 账号密码
 

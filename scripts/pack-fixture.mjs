@@ -42,7 +42,7 @@ try {
     await cp(path.join(source, name), target);
   }
   const sentinel = `ANYROUTER_PRIVATE_FIXTURE_${randomUUID()}`;
-  for (const name of ["lib/content-filter.local.json", "plugin-auth.json", "private-probe.log"]) {
+  for (const name of ["lib/content-filter.local.json", "plugin-auth.json", "private-probe.log", "PAT.txt"]) {
     await writeFile(path.join(copy, name), JSON.stringify({ privateSentinel: sentinel }));
   }
   const reportText = pack(["pack", "--pack-destination", packed, "--json"], copy), report = payload(reportText);
