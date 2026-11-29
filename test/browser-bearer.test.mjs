@@ -10,13 +10,31 @@ const modelKey = "sk-synthetic-separate-model";
 const request = `curl '${origin}/api/user/self' \\\n  -H 'authorization: Bearer ${token}' \\\n  -b 'synthetic_refresh=private-synthetic-refresh'`;
 const profile = (id = 41) => Response.json({ success: true, data: { id, username: "fixture-user", quota: 500000, used_quota: 0 } });
 
-async function fixture({ self = profile } = {}) {
+const now = Date.parse("2026-11-29T18:00:00+08:00");
+const beijingMidnight = Date.parse("2026-11-29T00:00:00+08:00") / 1000;
+const row = (id, overrides = {}) => ({ id, user_id: 41, created_at: beijingMidnight, type: 2, quota: 2500, ...overrides });
+const page = (p, total, items) => Response.json({ success: true, data: { page: p, page_size: 100, total, items } });
+
+async function fixture({ self = profile, todaySpend = false, logs } = {}) {
   let auth;
   const requests = [];
-  const hooks = await createProvider({ magpie: { option: () => true }, client: { auth: { set: async ({ body }) => { auth = body; } } } }, {}, {
+  const hooks = await createProvider({ magpie: { option: (_id, option) => option === "site-today-spend" ? todaySpend : true }, client: { auth: { set: async ({ body }) => { auth = body; } } } }, {}, {
+    now: () => now,
     fetchImpl: async (url, init) => {
-      const path = new URL(url).pathname;
+      const parsed = new URL(url), path = parsed.pathname;
       requests.push({ path, init });
+      if (path === "/api/log/self" && logs) {
+        assert.equal(init.method, "GET");
+        assert.equal(init.headers.get("authorization"), `Bearer ${token}`);
+        assert.equal(init.headers.get("new-api-user"), null);
+        assert.equal(init.headers.get("cookie"), null);
+        assert.equal(init.redirect, "manual");
+        assert.equal(parsed.searchParams.get("type"), "2");
+        assert.equal(parsed.searchParams.get("start_timestamp"), String(beijingMidnight));
+        assert.equal(parsed.searchParams.get("end_timestamp"), String(now / 1000));
+        assert.equal(parsed.searchParams.get("page_size"), "100");
+        return logs(Number(parsed.searchParams.get("p")), init.signal);
+      }
       if (path === "/api/user/self") {
         assert.equal(init.method, "GET");
         assert.equal(init.headers.get("authorization"), `Bearer ${token}`);
@@ -57,6 +75,71 @@ test("fresh browser Bearer handoff binds to server UID, not browser refresh Cook
   const model = await f.hooks.auth.loader(f.getAuth);
   assert.equal((await model.fetch(`${origin}/v1/responses`, { method: "POST", body: "{}" })).status, 200);
   assert.deepEqual(f.requests.map(r => r.path), ["/api/user/self", "/api/user/self", "/v1/responses"]);
+});
+
+test("opt-in Bearer daily spend reads all consumption pages, skips stat and caches the result", async () => {
+  const f = await fixture({ todaySpend: true, logs: p => page(p, 101, p === 1 ? Array.from({ length: 100 }, (_, i) => row(i + 1)) : [row(101, { quota: 250000 })]) });
+  assert.equal((await f.login()).type, "success");
+  const usage = await f.hooks.auth.usage(f.getAuth);
+  assert.equal(usage.balance, "$1.00");
+  assert.match(usage.windows.find(w => w.name === "今日消耗")?.display ?? "", /^\$1\.00（消费日志汇总）.*2026-11-29/);
+  assert.deepEqual(f.requests.map(r => r.path), ["/api/user/self", "/api/user/self", "/api/log/self", "/api/log/self"]);
+  await f.hooks.auth.usage(f.getAuth);
+  assert.equal(f.requests.length, 4);
+});
+
+for (const [name, change] of [
+  ["wrong UID", { user_id: 42 }], ["missing UID", { user_id: undefined }],
+  ["missing ID", { id: undefined }], ["missing timestamp", { created_at: undefined }],
+  ["non-consumption row", { type: 1 }], ["future row", { created_at: now / 1000 + 1 }],
+]) test(`Bearer daily spend rejects ${name} without hiding the verified balance`, async () => {
+  const f = await fixture({ todaySpend: true, logs: () => page(1, 1, [row(1, change)]) });
+  assert.equal((await f.login()).type, "success");
+  const result = await f.hooks.auth.usage(f.getAuth);
+  assert.equal(result.balance, "$1.00");
+  assert.match(result.windows.find(w => w.name === "今日消耗")?.display ?? "", /^不可用/);
+  assert.deepEqual(f.requests.map(r => r.path), ["/api/user/self", "/api/user/self", "/api/log/self"]);
+});
+
+test("Bearer daily spend distinguishes a genuine empty result from invalid pagination", async () => {
+  for (const [logs, expected] of [
+    [() => page(1, 0, []), /^\$0\.00（消费日志汇总）/],
+    [() => page(1, 2001, [row(1)]), /^不可用/],
+    [() => page(1, 2, [row(1)]), /^不可用/],
+    [() => page(1, 2, [row(1), row(1)]), /^不可用/],
+    [() => page(2, 1, [row(1)]), /^不可用/],
+  ]) {
+    const f = await fixture({ todaySpend: true, logs });
+    assert.equal((await f.login()).type, "success");
+    const result = await f.hooks.auth.usage(f.getAuth);
+    assert.match(result.windows.find(w => w.name === "今日消耗")?.display ?? "", expected);
+    assert.equal(f.requests.filter(r => r.path === "/api/log/self").length, 1);
+  }
+});
+
+test("Bearer log 429 stops without retrying or presenting a partial sum", async () => {
+  const f = await fixture({ todaySpend: true, logs: p => p === 1 ? page(1, 101, Array.from({ length: 100 }, (_, i) => row(i + 1))) : Response.json({ success: false }, { status: 429 }) });
+  await f.login();
+  const result = await f.hooks.auth.usage(f.getAuth);
+  assert.equal(result.balance, "$1.00");
+  assert.match(result.windows.find(w => w.name === "今日消耗")?.display ?? "", /^不可用.*限流/);
+  assert.equal(f.requests.filter(r => r.path === "/api/log/self").length, 2);
+});
+
+test("Bearer log requests require a verified profile and a bounded canonical consumption query", async () => {
+  const paths = [];
+  const site = createSiteClient({ fetchImpl: async url => { paths.push(new URL(url).pathname); return profile(); } });
+  const op = site.openSession({ siteURL: origin, browserAccessToken: token, userId: "41" });
+  const good = `/api/log/self?p=1&page_size=100&type=2&start_timestamp=${beijingMidnight}&end_timestamp=${now / 1000}`;
+  try {
+    await assert.rejects(op.request(good), /校验.*身份/);
+    await op.self();
+    for (const bad of [good + "&user_id=42", good.replace("&type=2", "&type=1"), good.replace("p=1", "p=21"), good.replace(String(beijingMidnight), String(beijingMidnight - 86400))]) {
+      await assert.rejects(op.request(bad), /只读|查询范围/);
+    }
+    await assert.rejects(op.request(good, { body: {} }), /只读/);
+    assert.deepEqual(paths, ["/api/user/self"]);
+  } finally { op.close(); }
 });
 
 test("browser Bearer handoff supports balance-only account without reading old token endpoints", async () => {

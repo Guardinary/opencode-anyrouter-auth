@@ -179,12 +179,15 @@ test("installed host RPC: login prompts, jar persistence, rotation/check-in, mis
   const bearerDone = await rpc("callback", { session: bearerStart.result.session, code: `curl 'https://anyrouter.top/api/user/self' -H 'Authorization: Bearer ${fixture.state.browserBearer}' -b 'synthetic_refresh=never-import'` });
   assert.equal(bearerDone.result.ok, true, bearerDone.result.error);
   assert.equal(bearerDone.result.account, sessionDone.result.account);
+  fixture.state.logs = [{ id: 9003, type: 2, user_id: 123, created_at: Math.floor(Date.now() / 1000), quota: 250000 }];
   const beforeBearer = fixture.requests.length;
   const modernQuota = await rpc("usage", { provider: "anyrouter", account: bearerDone.result.account, proxy: "direct" });
   assert.equal(modernQuota.result.balance, "$24.691356");
+  assert.deepEqual(modernQuota.result.windows.map(window => window.name), ["累计消耗", "余额", "今日消耗"]);
+  assert.match(modernQuota.result.windows[2].display, /^\$0\.50.*消费日志汇总/);
   const afterBearer = fixture.requests.slice(beforeBearer);
   // Magpie may finish a queued model discovery after the login callback.
-  assert.deepEqual(afterBearer.filter(req => !req.path.startsWith("/v1/")).map(req => req.path), ["/api/user/self"]);
+  assert.deepEqual(afterBearer.filter(req => !req.path.startsWith("/v1/")).map(req => req.path), ["/api/user/self", "/api/log/self"]);
   for (const req of afterBearer.filter(req => req.path.startsWith("/v1/"))) {
     assert.equal(req.path, "/v1/models");
     assert.equal(req.headers.authorization, `Bearer ${apiKey}`);

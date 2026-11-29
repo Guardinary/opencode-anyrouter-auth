@@ -87,7 +87,9 @@ export async function openOfflineFixture(bun) {
         return res.end("<html>security level rule</html>");
       }
       if (url.pathname === "/api/log/self") {
-        if (!authorized) return send({ success: false, message: "未登录" }, 401);
+        const modern = state.browserBearer && req.headers.authorization === `Bearer ${state.browserBearer}` && !req.headers.cookie && !req.headers["new-api-user"];
+        if (!authorized && !modern) return send({ success: false, message: "未登录" }, 401);
+        if (modern && (req.method !== "GET" || url.searchParams.get("type") !== "2")) return send({ success: false, message: "Invalid fixture query" }, 400);
         if (Array.isArray(state.logs)) {
           const rows = state.logs.filter(row => row.created_at >= Number(url.searchParams.get("start_timestamp")) && row.created_at <= Number(url.searchParams.get("end_timestamp")));
           const page = Number(url.searchParams.get("p")), size = Number(url.searchParams.get("page_size"));
