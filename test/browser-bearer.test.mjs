@@ -187,6 +187,16 @@ test("new console authorization refusal asks for a fresh self export and never i
   assert.equal(f.requests.length, 2);
 });
 
+test("expired JWT is rejected before handoff networking, but an unverified future JWT claim never establishes identity", async () => {
+  let reads = 0;
+  const jwt = exp => ["eyJhbGciOiJIUzI1NiJ9", Buffer.from(JSON.stringify({ exp, sub: "41" })).toString("base64url"), "synthetic-signature"].join(".");
+  const site = createSiteClient({ now: () => now, fetchImpl: async () => { reads++; return profile(42); } });
+  await assert.rejects(site.profile({ siteURL: origin, browserAccessToken: jwt(now / 1000), userId: "41" }), { kind: "reauthorize" });
+  assert.equal(reads, 0);
+  await assert.rejects(site.profile({ siteURL: origin, browserAccessToken: jwt(now / 1000 + 900), userId: "41" }), { kind: "identity" });
+  assert.equal(reads, 1);
+});
+
 test("a browser Bearer cannot trigger credential relay to non-self paths or refresh", async () => {
   const site = createSiteClient({ fetchImpl: async () => assert.fail("must not request") });
   const account = { siteURL: origin, browserAccessToken: token, userId: "41" };

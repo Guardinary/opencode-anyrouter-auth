@@ -131,6 +131,46 @@ test("cache cannot outlive the console session expiry", async () => {
   assert.equal(h.requests.length, 1);
 });
 
+const browserToken = (exp, claims = {}) => [
+  Buffer.from(JSON.stringify({ alg: "HS256", typ: "JWT" })).toString("base64url"),
+  Buffer.from(JSON.stringify({ exp, ...claims })).toString("base64url"),
+  "synthetic-signature",
+].join(".");
+
+test("a cached browser balance expires at the JWT deadline without sending a request or expiring inference", async () => {
+  const expiry = start + 10000;
+  const h = await harness(async (_url, init) => {
+    assert.equal(init.headers.get("authorization"), `Bearer ${browserToken(expiry / 1000)}`);
+    return profile();
+  }, { extra: { browserAccessToken: browserToken(expiry / 1000) } });
+  assert.equal((await h.hooks.auth.usage(h.getAuth)).balance, "$1.00");
+  h.time(expiry - 1);
+  assert.match((await h.hooks.auth.usage(h.getAuth)).balance, /缓存/);
+  h.time(expiry);
+  const expired = await h.hooks.auth.usage(h.getAuth);
+  assert.equal(expired.balance, undefined); assert.deepEqual(expired.windows, []);
+  assert.match(expired.error, /过期.*重新导入/); assert.equal(expired.signIn, "kept");
+  assert.equal(h.requests.length, 1);
+  assert.equal((await h.hooks.auth.loader(h.getAuth)).apiKey, base.key);
+});
+
+test("browser expiry is rechecked after asynchronous credential verification", async () => {
+  const h = await harness(async () => profile(), { extra: { browserAccessToken: browserToken((start + 10000) / 1000) } });
+  await h.hooks.auth.usage(h.getAuth);
+  let calls = 0;
+  const getAuth = async () => { if (++calls === 2) h.time(start + 10000); return h.auth(); };
+  const result = await h.hooks.auth.usage(getAuth);
+  assert.equal(result.balance, undefined); assert.match(result.error, /过期/); assert.equal(h.requests.length, 1);
+});
+
+test("browser quota finishing after JWT expiry is not published or cached", async () => {
+  const h = await harness(async () => { h.time(start + 10000); return profile(); }, { extra: { browserAccessToken: browserToken((start + 10000) / 1000) } });
+  const result = await h.hooks.auth.usage(h.getAuth);
+  assert.equal(result.balance, undefined); assert.match(result.error, /过期/);
+  assert.equal((await h.hooks.auth.usage(h.getAuth)).balance, undefined);
+  assert.equal(h.requests.length, 1);
+});
+
 test("cancellation during cache credential verification returns promptly", async () => {
   const h = await harness(async () => profile()); await h.hooks.auth.usage(h.getAuth);
   const entered = deferred(), release = deferred(), controller = new AbortController(); let reads = 0;

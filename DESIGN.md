@@ -60,7 +60,7 @@ usage／checkin 按站点 UID 串行执行。执行与 POST 前检查凭据快�
 
 ## 4. 签到与站点 HTTP
 
-有效 Session：`self → sign_in`。只有 self 明确拒绝会话且用户授权保存密码时才走 `self(拒绝) → status → login → self → sign_in`。WAF、网络和限流故障不被当作密码登录许可。
+旧版兼容流程：`self → sign_in`。只有 self 明确拒绝会话且用户授权保存密码时才走 `self(拒绝) → status → login → self → sign_in`；WAF、网络和限流故障不触发重登。新版 AnyRouter 的重新登录奖励与 New API 的独立签到功能分开处理：插件不因导入 Bearer、请求额度或令牌过期而触发登录、刷新或签到。
 
 认证端点 `/api/user/login` 与 `/api/user/sign_in` 的 POST 均不重放；sign_in 仅发送站点 Cookie、New-Api-User、浏览器／XHR 头和空 JSON。Session 必须对该精确 URL 有效。
 

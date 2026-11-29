@@ -78,7 +78,7 @@ magpie quota anyrouter --json
 {"authorization":"Bearer VALUE_FROM_SELF_REQUEST","userId":"123"}
 ```
 
-- 新版只导入短期 Bearer，用服务端响应核对 UID，**不导入浏览器 Cookie、不自动刷新**。令牌被拒绝时，从浏览器新复制一次成功的 `self` 请求。旧格式 `{cookie,userId}` 仍可用于接受旧会话的后端，但旧 Cookie 不能转换成新版 Bearer。
+- 新版只导入短期 Bearer，用服务端响应核对 UID，**不导入浏览器 Cookie、不自动刷新**。如果 JWT 带有效的 `exp`，到期后停止额度请求和缓存复用；过期或被拒绝时，从浏览器新复制一次成功的 `self` 请求。旧格式 `{cookie,userId}` 仍可用于接受旧会话的后端，但旧 Cookie 不能转换成新版 Bearer。
 - 这条路径支持余额、累计消耗和显式开启的今日消耗，不请求新版签到、站外用量或旧 Key 发现接口。重新连接同一账号且仍要推理时，请在授权表单另填你已有的完整模型 Key；只填 Key ID 不够。若只需要推理，可使用独立的「模型 API Key」入口。
 - 插件只解析文本，不执行 cURL、shell 命令或远程脚本；站点凭据和浏览器客户端头不进入模型请求。
 
@@ -86,9 +86,9 @@ magpie quota anyrouter --json
 
 ## 签到为何与登录有关
 
-AnyRouter 的已观察前端在取得本站登录态后调用 `POST /api/user/sign_in`，因此用户体感是“登录／刷新账号就签到了”。插件必须区分认证结果与奖励接口结果，不能把另一个魔改站点的登录奖励语义机械套过来。
+AnyRouter 用户所说的「签到」是**重新登录触发的登录奖励**，不是 New API 的独立 `/api/user/checkin`；后者关闭不代表登录奖励取消。新版奖励请在站点按正常流程重新登录。插件只读导入与额度刷新不会触发登录，也不推断奖励已到账。
 
-浏览器页面可能自行完成这一步；插件的登录 callback 和余额查询不额外执行它。插件只在宿主调用 `auth.checkin` 时签到，不创建后台调度器。
+以下是**旧版会话的兼容流程**（仅宿主调用 `auth.checkin` 时执行，不另建调度器）：
 
 ```text
 会话有效：GET /api/user/self → 一次 POST /api/user/sign_in
