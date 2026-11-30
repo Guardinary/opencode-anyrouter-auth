@@ -58,7 +58,7 @@
 
 只读 GET 最多做一次已知挑战重试。密码认证、签到和读取单把完整 Key 的 POST 都是单次发送。读取完整 Key 仅在用户显式授权 PAT 导入、同一操作验证 UID 和目标元数据后进行；不跟随重定向，不输出完整 Key 到日志。
 
-会话交接仅解析本站 `/api/user/self` 的 cURL／JSON，不执行命令、不读取 cURL 引用的文件。新版只提取 Bearer，由官方 self 验证身份；若填写 UID，必须匹配。旧版要求有效本站 Cookie 和正整数 UID；不导入 GitHub／LinuxDO 本身的 Cookie，Cookie 值不能含 CRLF。
+会话交接只解析文本，不执行命令、不读取 cURL 引用的文件。官方 `/api/data/self` 和 `/api/data/flow/self` 可作为登录 Bearer 的来源，但不重放统计请求或复制查询、Cookie 和其他客户端头；另向官方 `/api/user/self` 验证身份。提供 UID 则必须匹配。旧版 Cookie 仅从官方 `/api/user/self` 请求或 JSON 交接，不接收 GitHub／LinuxDO 的 Cookie 或含 CRLF 的 Cookie。
 
 独立签到由宿主调度。新版只在同一操作中校验 UID、读取站点确认的签到状态后，才用临时登录 JWT 向同一官方路径发送一次 POST；不携带浏览器 Cookie、模型 Key 或 PAT，不回退重登。旧版密码保存授权不等于允许插件启动后台任务；登录成功和余额变动均不是签到结果。
 

@@ -150,6 +150,44 @@ test("browser Bearer handoff supports balance-only account without reading old t
   assert.equal(f.requests.length, 1);
 });
 
+const dashboardPath = "/api/data/self?start_timestamp=1795951613&end_timestamp=1796038013&default_time=hour";
+const dashboardRequest = request.replace("/api/user/self", dashboardPath).replace(" -H", " -X 'GET' -H") + " -H 'User-Agent: ignore-this-copied-header'";
+
+test("Firefox dashboard cURL supplies only the session Bearer; login independently verifies self", async () => {
+  const f = await fixture();
+  const result = await f.login(dashboardRequest, { modelKey });
+  assert.equal(result.type, "success", result.error);
+  assert.equal(result.uid, "anyrouter:41");
+  assert.equal(result.access, modelKey);
+  assert.doesNotMatch(result.refresh, /private-synthetic-refresh|start_timestamp|ignore-this-copied-header/);
+  assert.deepEqual(f.requests.map(r => r.path), ["/api/user/self"]);
+  assert.notEqual(f.requests[0].init.headers.get("user-agent"), "ignore-this-copied-header");
+});
+
+test("flow dashboard cURL also verifies the supplied UID through self", async () => {
+  const f = await fixture();
+  const result = await f.login(dashboardRequest.replace("/api/data/self", "/api/data/flow/self") + " -H 'New-Api-User: 42'");
+  assert.equal(result.type, "failed");
+  assert.match(result.error, /用户 ID 不一致/);
+  assert.equal(await f.getAuth(), undefined);
+  assert.deepEqual(f.requests.map(r => r.path), ["/api/user/self"]);
+});
+
+test("dashboard handoff cannot import cookies, PAT, duplicate headers or another origin", async () => {
+  for (const value of [
+    dashboardRequest.replace(`-H 'authorization: Bearer ${token}'`, "-H 'New-Api-User: 41'"),
+    dashboardRequest.replace(token, `nap_${"Synthetic".padEnd(43, "x")}`),
+    dashboardRequest + ` -H 'Authorization: Bearer ${token}'`,
+    dashboardRequest.replace(origin, "https://outside.invalid"),
+    dashboardRequest.replace("/api/data/self", "/api/data/self/extra"),
+  ]) {
+    const f = await fixture();
+    const result = await f.login(value);
+    assert.equal(result.type, "failed");
+    assert.deepEqual(f.requests, []);
+  }
+});
+
 test("JSON handoff retains a supplied UID as a strict identity check", async () => {
   const f = await fixture();
   const input = JSON.stringify({ authorization: `Bearer ${token}`, userId: "42", cookie: "synthetic_refresh=ignored" });

@@ -176,9 +176,12 @@ test("installed host RPC: login prompts, jar persistence, rotation/check-in, mis
   await assert.rejects(rpc("calls", { provider: "anyrouter", account: "anyrouter", since: timestamp * 1000 }), /身份|日志/);
   fixture.state.browserBearer = "synthetic.host.console-token";
   const bearerStart = await rpc("authorize", { provider: "anyrouter", method: 3, inputs: { modelKey: apiKey }, proxy: "direct" });
-  const bearerDone = await rpc("callback", { session: bearerStart.result.session, code: `curl 'https://anyrouter.top/api/user/self' -H 'Authorization: Bearer ${fixture.state.browserBearer}' -b 'synthetic_refresh=never-import'` });
+  const beforeDashboardHandoff = fixture.requests.length;
+  const bearerDone = await rpc("callback", { session: bearerStart.result.session, code: `curl 'https://anyrouter.top/api/data/self?start_timestamp=1795951613&end_timestamp=1796038013&default_time=hour' -H 'Authorization: Bearer ${fixture.state.browserBearer}' -b 'synthetic_refresh=never-import'` });
   assert.equal(bearerDone.result.ok, true, bearerDone.result.error);
   assert.equal(bearerDone.result.account, sessionDone.result.account);
+  assert.deepEqual(fixture.requests.slice(beforeDashboardHandoff).filter(req => req.path.startsWith("/api/user/") || req.path.startsWith("/api/data/")).map(req => [req.method, req.path, req.headers.cookie]),
+    [["GET", "/api/user/self", undefined]]);
   fixture.state.logs = [{ id: 9003, type: 2, user_id: 123, created_at: Math.floor(Date.now() / 1000), quota: 250000 }];
   const beforeBearer = fixture.requests.length;
   const modernQuota = await rpc("usage", { provider: "anyrouter", account: bearerDone.result.account, proxy: "direct" });

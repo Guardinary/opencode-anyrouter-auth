@@ -76,7 +76,9 @@ magpie quota anyrouter --json
 
 ### GitHub / LinuxDO / 浏览器会话
 
-在 [AnyRouter 登录页](<https://anyrouter.top/sign-in>) 完成浏览器登录与人工验证。打开 DevTools → Network，进入个人资料页，找到成功的 `GET /api/user/self`，选择 **Copy as cURL (bash)**，立即粘贴到 **本机 Magpie 的交接框**。不要复制 `/api/user/auth/refresh`。新版也接受以下 JSON（占位文本不是真实凭据，`userId` 可选）：
+在 [AnyRouter 登录页](<https://anyrouter.top/sign-in>) 完成浏览器登录。先打开 **F12 → 网络**，再刷新仪表盘或个人资料页，筛选 `self`。选择成功的 `GET /api/user/self`，或带有 `Authorization: Bearer` 的本站仪表盘请求 `GET /api/data/self`、`GET /api/data/flow/self`。网络列表里的 `self?start_timestamp=…` 不用改，右键 **复制为 cURL（bash）**，粘贴到 **本机 Magpie 的交接框**。插件不会重发统计请求，而是另请求 `/api/user/self` 核对账号。不要复制 `/api/user/auth/refresh`。
+
+也可以在请求的「请求头」里找到 `Authorization`，把完整的 `Bearer …` 值填入以下 JSON 后粘贴到本机交接框（`userId` 可省略）：
 
 ```json
 {"authorization":"Bearer VALUE_FROM_SELF_REQUEST","userId":"123"}
