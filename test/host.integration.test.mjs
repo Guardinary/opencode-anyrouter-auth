@@ -15,13 +15,13 @@ const binary = process.env.MAGPIE_TEST_BINARY;
 const bun = process.env.MAGPIE_TEST_BUN;
 const hostSkip = !hostPath || !bun ? "Set MAGPIE_TEST_HOST and MAGPIE_TEST_BUN for isolated loopback RPC verification." : false;
 
-async function withHost(work, config = {}) {
+async function withHost(work, config = {}, options = {}) {
   const executable = await existingProgram(bun), script = await existingProgram(hostPath);
   const fixture = await openOfflineFixture(executable);
   const host = startHost(executable, script, fixture);
   try {
     const loaded = await host.rpc("init", { directory: fixture.home, authPath: fixture.authPath, modelsDevPath: fixture.modelsDevPath,
-      config, plugins: [{ spec: root, target: root, options: { modelsRegistryPath: fixture.modelsDevPath } }] });
+      config, plugins: [{ spec: root, target: root, options: { modelsRegistryPath: fixture.modelsDevPath, ...options } }] });
     assert.equal(loaded.result.plugins.length, 1);
     assert.equal(loaded.result.plugins[0].error, undefined);
     assert.deepEqual(loaded.result.plugins[0].provides, ["anyrouter"]);
@@ -41,26 +41,25 @@ test("installed host RPC: login prompts, jar persistence, rotation/check-in, mis
 }, async t => withHost(async (host, fixture) => {
   const { rpc } = host;
   const preview = await providerRow(host);
-  assert.equal(preview.methods.length, 6);
-  assert.equal(preview.methods.filter(method => method.type === "oauth").length, 5);
+  assert.equal(preview.methods.length, 4);
+  assert.equal(preview.methods.filter(method => method.type === "oauth").length, 3);
   assert.deepEqual(preview.models.map(model => model.id), DECLARED_MODEL_IDS);
   assert.equal(preview.models.find(model => model.id === "gpt-6.1-sol").npm, "@ai-sdk/openai");
   assert.equal(preview.models.find(model => model.id === "gpt-6-astra-cc-format").npm, "@ai-sdk/anthropic");
   assert.equal(preview.models.find(model => model.id === "gpt-6.1-sol").image, true);
   await assert.rejects(rpc("apiKey", { provider: "anyrouter", method: 0, key: "", inputs: {} }), /not an API key method/);
 
-  const answers = { username: "alice", password: "site-password", savePassword: "no", modelKey: "", keyId: "", usagePat: "", headers: "" };
+  const answers = { username: "alice", password: "site-password", modelKey: "", usagePat: "" };
   const asked = [], filled = {};
   for (;;) {
-    const { result } = await rpc("prompt", { provider: "anyrouter", method: 0, inputs: filled });
+    const { result } = await rpc("prompt", { provider: "anyrouter", method: 3, inputs: filled });
     if (!result.prompt) break;
     asked.push(`${result.prompt.key}:${result.prompt.type}`);
     assert.ok(Object.hasOwn(answers, result.prompt.key));
-    if (result.prompt.key === "savePassword") assert.deepEqual(result.prompt.options.map(item => item.value), ["no", "yes"]);
     filled[result.prompt.key] = answers[result.prompt.key];
   }
-  assert.deepEqual(asked, ["username:text", "password:password", "savePassword:select", "modelKey:password", "keyId:text", "usagePat:password", "headers:text"]);
-  const passwordStart = await rpc("authorize", { provider: "anyrouter", method: 0, inputs: answers, proxy: "direct" });
+  assert.deepEqual(asked, ["username:text", "password:password", "modelKey:password", "usagePat:password"]);
+  const passwordStart = await rpc("authorize", { provider: "anyrouter", method: 3, inputs: answers, proxy: "direct" });
   assert.equal(passwordStart.result.ok, true);
   assert.equal(passwordStart.result.method, "auto");
   const passwordDone = await rpc("callback", { session: passwordStart.result.session });
@@ -76,7 +75,7 @@ test("installed host RPC: login prompts, jar persistence, rotation/check-in, mis
   assert.equal(passwordState.sessionState.version, 1);
   assert.ok(passwordState.loginGeneration);
 
-  const sessionStart = await rpc("authorize", { provider: "anyrouter", method: 3, inputs: { modelKey: "", keyId: "", headers: "" }, proxy: "direct" });
+  const sessionStart = await rpc("authorize", { provider: "anyrouter", method: 0, inputs: { modelKey: "", keyId: "", headers: "" }, proxy: "direct" });
   assert.equal(sessionStart.result.method, "code");
   const sessionDone = await rpc("callback", { session: sessionStart.result.session, code: JSON.stringify({ cookie: "session=s123", userId: "123" }) });
   assert.equal(sessionDone.result.ok, true, sessionDone.result.error);
@@ -175,7 +174,7 @@ test("installed host RPC: login prompts, jar persistence, rotation/check-in, mis
   fixture.state.logs[0].user_id = 124;
   await assert.rejects(rpc("calls", { provider: "anyrouter", account: "anyrouter", since: timestamp * 1000 }), /身份|日志/);
   fixture.state.browserBearer = "synthetic.host.console-token";
-  const bearerStart = await rpc("authorize", { provider: "anyrouter", method: 3, inputs: { modelKey: apiKey }, proxy: "direct" });
+  const bearerStart = await rpc("authorize", { provider: "anyrouter", method: 0, inputs: { modelKey: apiKey }, proxy: "direct" });
   const beforeDashboardHandoff = fixture.requests.length;
   const bearerDone = await rpc("callback", { session: bearerStart.result.session, code: `curl 'https://anyrouter.top/api/data/self?start_timestamp=1795951613&end_timestamp=1796038013&default_time=hour' -H 'Authorization: Bearer ${fixture.state.browserBearer}' -b 'synthetic_refresh=never-import'` });
   assert.equal(bearerDone.result.ok, true, bearerDone.result.error);
@@ -203,13 +202,15 @@ test("installed host RPC: login prompts, jar persistence, rotation/check-in, mis
   fixture.state.browserBearer = `nap_${"SyntheticHostFixture".padEnd(43, "x")}`;
   const patInputs = { accessToken: fixture.state.browserBearer, importModelKey: "yes" };
   fixture.state.revealModelKey = true;
-  const patPrompt = (await rpc("prompt", { provider: "anyrouter", method: 4, inputs: { accessToken: fixture.state.browserBearer } })).result.prompt;
+  const patPrompt = (await rpc("prompt", { provider: "anyrouter", method: 1, inputs: { accessToken: fixture.state.browserBearer } })).result.prompt;
   assert.equal(patPrompt.key, "importModelKey");
-  assert.deepEqual(patPrompt.options.map(option => option.value), ["no", "yes"]);
-  const patSelection = (await rpc("prompt", { provider: "anyrouter", method: 4, inputs: { accessToken: fixture.state.browserBearer, importModelKey: "yes" } })).result.prompt;
-  assert.equal(patSelection.key, "keyId", "A scoped PAT does not require an extra UID or a manually copied full Key");
+  assert.deepEqual(patPrompt.options.map(option => option.value), ["no", "yes", "by-id"]);
+  const patSelection = (await rpc("prompt", { provider: "anyrouter", method: 1, inputs: { accessToken: fixture.state.browserBearer, importModelKey: "yes" } })).result.prompt;
+  assert.equal(patSelection, null, "Automatic PAT import asks for no extra fields");
+  const patAdvanced = (await rpc("prompt", { provider: "anyrouter", method: 1, inputs: { accessToken: fixture.state.browserBearer, importModelKey: "by-id" } })).result.prompt;
+  assert.equal(patAdvanced.key, "keyId");
   const beforePatImport = fixture.requests.length;
-  const patStart = await rpc("authorize", { provider: "anyrouter", method: 4, inputs: patInputs, proxy: "direct" });
+  const patStart = await rpc("authorize", { provider: "anyrouter", method: 1, inputs: patInputs, proxy: "direct" });
   assert.equal(patStart.result.ok, true, patStart.result.error);
   assert.equal(patStart.result.method, "auto");
   const patDone = await rpc("callback", { session: patStart.result.session });
@@ -231,7 +232,7 @@ test("installed host RPC: login prompts, jar persistence, rotation/check-in, mis
   assert.deepEqual(patBalanceOnly.windows.map(w => w.name), ["累计消耗", "余额"]);
   assert.deepEqual(fixture.requests.slice(beforePatOptOut).filter(r => r.path.startsWith("/api/")).map(r => r.path), ["/api/user/self"]);
   assert.equal((await storedAuth(fixture))[patDone.result.account].access, apiKey);
-  const balanceStart = await rpc("authorize", { provider: "anyrouter", method: 4, inputs: { accessToken: fixture.state.browserBearer }, proxy: "direct" });
+  const balanceStart = await rpc("authorize", { provider: "anyrouter", method: 1, inputs: { accessToken: fixture.state.browserBearer }, proxy: "direct" });
   const balanceDone = await rpc("callback", { session: balanceStart.result.session });
   assert.equal(balanceDone.result.ok, true, balanceDone.result.error);
   assert.notEqual(balanceDone.result.account, patDone.result.account, "Adding a balance-only PAT must not replace the model account");
@@ -242,7 +243,7 @@ test("installed host RPC: login prompts, jar persistence, rotation/check-in, mis
   fixture.state.usagePat = fixture.state.browserBearer;
   fixture.state.modernPasswordLogin = true;
   const beforeModernPassword = fixture.requests.length;
-  const modernPasswordStart = await rpc("authorize", { provider: "anyrouter", method: 0, inputs: { ...answers, savePassword: "yes", modelKey: apiKey, usagePat: fixture.state.usagePat }, proxy: "direct" });
+  const modernPasswordStart = await rpc("authorize", { provider: "anyrouter", method: 3, inputs: { ...answers, savePassword: "yes", modelKey: apiKey, usagePat: fixture.state.usagePat }, proxy: "direct" });
   const modernPasswordDone = await rpc("callback", { session: modernPasswordStart.result.session });
   assert.equal(modernPasswordDone.result.ok, true, modernPasswordDone.result.error);
   const freshRecord = (await storedAuth(fixture))[modernPasswordDone.result.account];
@@ -268,7 +269,7 @@ test("installed host RPC: login prompts, jar persistence, rotation/check-in, mis
   assert.equal((await rpc("checkin", { provider: "anyrouter", account: modernPasswordDone.result.account, proxy: "direct" })).result.outcome, "done");
   assert.equal(checkinTraffic().length, 3);
   t.diagnostic("Isolated host RPC: legacy and modern password login, PAT and browser quota, and external-only log normalization verified.");
-}, { provider: { anyrouter: { externalUsageKeyIds: [8] } } }));
+}, { provider: { anyrouter: { externalUsageKeyIds: [8] } } }, { legacyPasswordLogin: true }));
 
 test("installed host RPC: authoritative account models, config/runtime SDKs, fallback/empty lists and independent switches", {
   skip: hostSkip, timeout: 60000,
@@ -461,18 +462,18 @@ test("isolated real Magpie CLI: verified Bun fence, plugin add/list, native-key 
     assert.equal(listed.loaded.length, 1);
     assert.equal(listed.loaded[0].error, undefined);
     const provider = listed.providers.find(row => row.id === "anyrouter");
-    assert.equal(provider.methods.length, 6);
+    assert.equal(provider.methods.length, 3);
     assert.deepEqual(provider.models.map(row => row.id), DECLARED_MODEL_IDS);
     assert.equal(provider.models.find(row => row.id === "gpt-6.1-sol").npm, "@ai-sdk/openai");
     assert.equal(provider.models.find(row => row.id === "gpt-6.1-sol").image, true);
     const index = provider.methods.findIndex(method => method.type === "api") + 1;
     const fakeKey = "sk-sandbox-host-integration-key";
-    const login = await cli(["plugin", "login", "anyrouter", String(index)], `\n\n${fakeKey}\n`);
+    const login = await cli(["plugin", "login", "anyrouter", String(index)], `${fakeKey}\n`);
     assert.match(login.stdout, /signed in to AnyRouter/);
     const auth = await storedAuth(fixture);
     assert.equal(auth.anyrouter.type, "api");
     assert.equal(auth.anyrouter.key, fakeKey);
-    assert.equal(typeof auth.anyrouter.metadata, "object");
+    assert.deepEqual(auth.anyrouter.metadata ?? {}, {}, "Native model-Key login saves no extra prompt values");
     const quota = await cli(["quota", "anyrouter", "--json"]);
     const row = JSON.parse(quota.stdout).find(item => item.provider === "anyrouter");
     assert.equal(row.plan, "API Key（仅推理）");

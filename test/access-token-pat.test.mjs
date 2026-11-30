@@ -26,7 +26,7 @@ async function fixture(send, { daily, nonPatDaily = false } = {}) {
     },
   });
   return { hooks, requests, async login(inputs) {
-    const flow = await hooks.auth.methods[4].authorize(inputs);
+    const flow = await hooks.auth.methods[1].authorize(inputs);
     return typeof flow.callback === "function" ? flow.callback() : flow;
   } };
 }
@@ -117,7 +117,7 @@ test("the official retired legacy token error directs the user to a modern PAT",
     assert.equal(init.headers.get("new-api-user"), "41");
     return reply({ success: false, code: "ACCESS_TOKEN_LEGACY_RETIRED", message: "synthetic-legacy" }, 401);
   } });
-  const result = await (await hooks.auth.methods[4].authorize({ accessToken: "synthetic-legacy", userId: "41" })).callback();
+  const result = await (await hooks.auth.methods[1].authorize({ accessToken: "synthetic-legacy", userId: "41" })).callback();
   assert.equal(result.type, "failed"); assert.match(result.error, /PAT/);
   assert.equal(result.error.includes("synthetic-legacy"), false);
   assert.equal(requests, 1);

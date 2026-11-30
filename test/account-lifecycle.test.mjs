@@ -24,7 +24,7 @@ async function harness(steps, { extra = {}, now = Date.now, saveError = false } 
     writes.push(body);
     if (saveError) throw new Error("synthetic storage failure");
     auth = body;
-  } } } }, {}, { now, fetchImpl: async (url, init) => {
+  } } } }, { legacyPasswordLogin: true }, { now, fetchImpl: async (url, init) => {
     calls.push({ url: String(url), init });
     const step = steps.shift();
     assert.ok(step, `unexpected request: ${new URL(String(url)).pathname}`);
@@ -142,7 +142,7 @@ test("pre-aborted account hooks and login authorization perform no network calls
   const controller = new AbortController(); controller.abort();
   await assert.rejects(h.hooks.auth.checkin(h.getAuth, {}, { signal: controller.signal }), { name: "AbortError" });
   await assert.rejects(h.hooks.auth.usage(h.getAuth, {}, { signal: controller.signal }), { name: "AbortError" });
-  await assert.rejects(h.hooks.auth.methods[0].authorize({ username: "alice", password: "synthetic-password" }, { signal: controller.signal }), { name: "AbortError" });
+  await assert.rejects(h.hooks.auth.methods[3].authorize({ username: "alice", password: "synthetic-password" }, { signal: controller.signal }), { name: "AbortError" });
   assert.equal(h.calls.length, 0);
 });
 

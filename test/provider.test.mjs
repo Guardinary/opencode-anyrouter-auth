@@ -55,60 +55,43 @@ const start = async (hooks, index, inputs = {}) => {
   return flow.callback();
 };
 
-test("six login methods: five oauth site sign-ins and one native API key", async () => {
+test("default login exposes only browser, PAT and native Key in order", async () => {
   const hooks = await createProvider();
-  assert.equal(hooks.auth.provider, "anyrouter");
-  assert.ok(hooks.auth.icon.startsWith("data:image/png;base64,"));
-  // magpie 0.1.4667 finishes an oauth sign-in only through callback(), so all
-  // five site sign-ins are oauth; only the host-owned API-key input is "api".
-  assert.deepEqual(hooks.auth.methods.map(method => method.type), ["oauth", "oauth", "oauth", "oauth", "oauth", "api"]);
-  assert.deepEqual(hooks.auth.methods.map(method => method.keyless), [undefined, undefined, undefined, undefined, undefined, undefined]);
-
-  for (const index of [0, 1, 2, 3, 4]) {
-    const method = hooks.auth.methods[index];
-    assert.equal(typeof method.authorize, "function", `${method.label} must authorize itself`);
-    assert.ok(method.prompts.some(prompt => prompt.key === "modelKey"), `${method.label} offers an optional model key`);
-    assert.ok(method.prompts.some(prompt => prompt.key === "keyId"), `${method.label} offers explicit existing-Key selection`);
-    assert.ok(!method.prompts.some(prompt => ["apiEndpoint", "site", "advanced"].includes(prompt.key)));
-  }
-
-  // Method 5 is the host-owned API-key input: api, no authorize, no callback.
-  const api = hooks.auth.methods[5];
-  assert.equal(api.type, "api");
-  assert.equal(api.authorize, undefined);
-  assert.deepEqual(api.prompts.map(prompt => prompt.key), ["email", "headers"]);
-
-  const [password, , , , token] = hooks.auth.methods;
-  assert.deepEqual(password.prompts.map(prompt => prompt.key), ["username", "password", "savePassword", "modelKey", "keyId", "usagePat", "headers"]);
-  assert.equal(password.prompts.find(prompt => prompt.key === "password").type, "password");
-  assert.equal(password.prompts.find(prompt => prompt.key === "savePassword").type, "select");
-  assert.deepEqual(password.prompts.find(prompt => prompt.key === "savePassword").options.map(option => option.value), ["no", "yes"]);
-  assert.deepEqual(token.prompts.map(prompt => prompt.key), ["accessToken", "userId", "importModelKey", "modelKey", "keyId", "headers"]);
-  assert.equal(token.prompts.find(prompt => prompt.key === "accessToken").type, "password");
-  assert.equal(token.prompts.find(prompt => prompt.key === "userId").validate("0"), "请输入纯数字用户 ID。");
-  assert.equal(token.prompts.find(prompt => prompt.key === "userId").validate("123"), undefined);
-  for (const method of hooks.auth.methods) {
-    assert.equal(method.prompts.find(prompt => prompt.key === "headers").type, "text");
-  }
-  const modelKey = password.prompts.find(prompt => prompt.key === "modelKey");
+  const [browser, pat, key] = hooks.auth.methods;
+  assert.deepEqual(hooks.auth.methods.map(method => method.type), ["oauth", "oauth", "api"]);
+  assert.match(browser.label, /官网/);
+  assert.match(pat.label, /PAT/);
+  assert.match(key.label, /模型 API Key/);
+  assert.deepEqual(browser.prompts.map(prompt => prompt.key), ["modelKey", "usagePat"]);
+  const modelKey = browser.prompts.find(prompt => prompt.key === "modelKey");
   assert.match(modelKey.message, /可选/);
   assert.equal(modelKey.validate(""), undefined);
   assert.equal(modelKey.validate("sk-key"), undefined);
   assert.match(modelKey.validate("sk key with space"), /空白/);
+  assert.deepEqual(key.prompts ?? [], []);
+  assert.equal(key.authorize, undefined);
+  assert.ok(!pat.prompts.some(prompt => ["headers", "email", "savePassword"].includes(prompt.key)));
+  const scoped = { accessToken: `nap_${"SyntheticPrompt".padEnd(43, "x")}` };
+  const id = pat.prompts.find(prompt => prompt.key === "keyId");
+  assert.equal(id.condition({ ...scoped, importModelKey: "yes" }), false);
+  assert.equal(id.condition({ ...scoped, importModelKey: "by-id" }), true);
+  const legacy = await createProvider({}, { legacyPasswordLogin: true });
+  assert.deepEqual(legacy.auth.methods.slice(0, 3).map(m => m.label), hooks.auth.methods.map(m => m.label));
+  assert.deepEqual(legacy.auth.methods[3].prompts.map(p => p.key), ["username", "password", "modelKey", "usagePat"]);
 });
 
-test("password and access-token hand off with method 'auto'; GitHub/LinuxDO/session need a pasted code", async () => {
-  const hooks = await createProvider();
-  // 0 password and 4 access-token do their work in callback() with no code.
-  for (const index of [0, 4]) {
+test("password and access-token use auto; the unified website login uses a pasted code", async () => {
+  const hooks = await createProvider({}, { legacyPasswordLogin: true });
+  // Password and access token do their work in callback() with no code.
+  for (const index of [3, 1]) {
     const flow = await hooks.auth.methods[index].authorize({ username: "a", password: "b", accessToken: "t", userId: "1" });
     assert.equal(flow.method, "auto", `method ${index} needs no user-pasted code`);
     assert.equal(flow.url, "", `method ${index} opens no page; its callback does the work`);
     assert.equal(typeof flow.callback, "function");
     assert.match(flow.instructions, /正在|登录/, `method ${index} explains what it is doing`);
   }
-  // 1-3 hand off to the browser and finish from a pasted /api/user/self cURL.
-  for (const index of [1, 2, 3]) {
+  // The website method finishes from a pasted browser handoff.
+  for (const index of [0]) {
     const flow = await hooks.auth.methods[index].authorize({});
     assert.equal(flow.method, "code", `method ${index} finishes through the pasted handoff`);
     assert.equal(flow.url, "https://anyrouter.top/sign-in");
@@ -171,8 +154,8 @@ test("password login reads status, logs in and verifies the profile before savin
     json({ id: 123, username: "alice", email: "alice@example.test" }),
     json({ items: [], total: 0 })
   ]);
-  const hooks = await createProvider({}, {}, { fetchImpl: h.fetchImpl });
-  const result = await start(hooks, 0, { username: "alice", password: "site-secret", savePassword: "no", modelKey: "" });
+  const hooks = await createProvider({}, { legacyPasswordLogin: true }, { fetchImpl: h.fetchImpl });
+  const result = await start(hooks, 3, { username: "alice", password: "site-secret", savePassword: "no", modelKey: "" });
   assert.equal(result.type, "success", result.error);
   const saved = readAccount(asAuth(result));
   assert.equal(saved.mode, "password");
@@ -196,8 +179,8 @@ test("a provided model key is stored directly; an existing site key is read when
     json({ id: 123, username: "alice" }, { "set-cookie": "session=signed-in" }),
     json({ id: 123, username: "alice", email: "alice@example.test" })
   ]);
-  const hooks = await createProvider({}, {}, { fetchImpl: explicit.fetchImpl });
-  const result = await start(hooks, 0, { username: "alice", password: "site-secret", savePassword: "no", modelKey: "typed-model-key" });
+  const hooks = await createProvider({}, { legacyPasswordLogin: true }, { fetchImpl: explicit.fetchImpl });
+  const result = await start(hooks, 3, { username: "alice", password: "site-secret", savePassword: "no", modelKey: "typed-model-key" });
   assert.equal(result.type, "success", result.error);
   assert.equal(result.access, "typed-model-key");
   assert.equal(readAccount(asAuth(result)).hasModelKey, true);
@@ -209,8 +192,8 @@ test("a provided model key is stored directly; an existing site key is read when
     json({ id: 123, username: "alice" }),
     json({ items: [key], total: 1 })
   ]);
-  const hooks2 = await createProvider({}, {}, { fetchImpl: discovered.fetchImpl });
-  const found = await start(hooks2, 0, { username: "alice", password: "site-secret", savePassword: "no" });
+  const hooks2 = await createProvider({}, { legacyPasswordLogin: true }, { fetchImpl: discovered.fetchImpl });
+  const found = await start(hooks2, 3, { username: "alice", password: "site-secret", savePassword: "no" });
   assert.equal(found.type, "success", found.error);
   assert.equal(found.access, "sk-found-model-key");
   assert.equal(readAccount(asAuth(found)).keyId, "7");
@@ -225,8 +208,8 @@ test("password login persists the password only when check-in is explicitly enab
       json({ id: 123, username: "alice" }),
       json({ items: [key], total: 1 })
     ]);
-    const hooks = await createProvider({}, {}, { fetchImpl: h.fetchImpl });
-    const result = await start(hooks, 0, { username: "alice", password: "site-secret", savePassword });
+    const hooks = await createProvider({}, { legacyPasswordLogin: true }, { fetchImpl: h.fetchImpl });
+    const result = await start(hooks, 3, { username: "alice", password: "site-secret", savePassword });
     assert.equal(result.type, "success", result.error);
     const saved = readAccount(asAuth(result));
     assert.equal(saved.checkinEnabled, savePassword === "yes");
@@ -236,8 +219,8 @@ test("password login persists the password only when check-in is explicitly enab
 
 test("Turnstile blocks password login without sending credentials", async () => {
   const h = harness([status({ turnstile_check: true, turnstile_site_key: "site-key" })]);
-  const hooks = await createProvider({}, {}, { fetchImpl: h.fetchImpl });
-  const result = await start(hooks, 0, { username: "alice", password: "site-secret" });
+  const hooks = await createProvider({}, { legacyPasswordLogin: true }, { fetchImpl: h.fetchImpl });
+  const result = await start(hooks, 3, { username: "alice", password: "site-secret" });
   assert.equal(result.type, "failed");
   assert.match(result.error, /Turnstile/);
   assert.equal(h.calls.length, 1);
@@ -249,8 +232,8 @@ test("access-token login is read-only, verifies the UID and never opts into chec
     json({ id: 123, username: "alice", email: "alice@example.test" }),
     json({ items: [key], total: 1 })
   ]);
-  const hooks = await createProvider({}, {}, { fetchImpl: h.fetchImpl });
-  const result = await start(hooks, 4, { accessToken: "system-token", userId: "123", savePassword: "yes" });
+  const hooks = await createProvider({}, { legacyPasswordLogin: true }, { fetchImpl: h.fetchImpl });
+  const result = await start(hooks, 1, { accessToken: "system-token", userId: "123", savePassword: "yes" });
   assert.equal(result.type, "success", result.error);
   const saved = readAccount(asAuth(result));
   assert.equal(saved.mode, "access-token");
@@ -262,14 +245,14 @@ test("access-token login is read-only, verifies the UID and never opts into chec
   assert.equal(h.calls[0].init.headers.get("new-api-user"), "123");
 });
 
-test("GitHub, LinuxDO and browser-session handoffs import a session instead of replaying an OAuth code", async t => {
-  for (const index of [1, 2, 3]) {
+test("unified website login imports an old session instead of replaying an OAuth code", async t => {
+  for (const index of [0]) {
     await t.test(String(index), async () => {
       const h = harness([
         json({ id: 123, username: "alice", email: "alice@example.test" }),
         json({ items: [key], total: 1 })
       ]);
-      const hooks = await createProvider({}, {}, { fetchImpl: h.fetchImpl });
+      const hooks = await createProvider({}, { legacyPasswordLogin: true }, { fetchImpl: h.fetchImpl });
       const flow = await hooks.auth.methods[index].authorize({});
       assert.equal(flow.url, "https://anyrouter.top/sign-in");
       assert.equal(flow.method, "code");
@@ -277,7 +260,7 @@ test("GitHub, LinuxDO and browser-session handoffs import a session instead of r
       const result = await flow.callback('{"cookie":"session=site-only; acw_tc=waf","userId":"123"}');
       assert.equal(result.type, "success", result.error);
       const saved = readAccount(asAuth(result));
-      assert.equal(saved.mode, ["github", "linuxdo", "session"][index - 1]);
+      assert.equal(saved.mode, "session");
       assert.equal(saved.checkinEnabled, true);
       assert.equal(saved.key, "sk-found-model-key");
       assert.deepEqual(saved.session.split("; ").sort(), ["session=site-only", "acw_tc=waf"].sort(), "persisted jars may canonicalize distinct-name cookie order");
@@ -299,8 +282,8 @@ test("a wrong or unavailable profile fails closed before key lookup or persisten
           ? json({ id: 456, username: "bob", email: "other@example.test" })
           : new Response("Unavailable", { status: 503 })
       ]);
-      const hooks = await createProvider({}, {}, { fetchImpl: h.fetchImpl });
-      const result = await start(hooks, 0, { username: "alice", password: "site-secret" });
+      const hooks = await createProvider({}, { legacyPasswordLogin: true }, { fetchImpl: h.fetchImpl });
+      const result = await start(hooks, 3, { username: "alice", password: "site-secret" });
       assert.equal(result.type, "failed");
       assert.equal(result.access, undefined);
       assert.equal(result.refresh, undefined);
@@ -314,7 +297,7 @@ test("the API-key method never calls the site", async () => {
   const hooks = await createProvider({}, {}, {
     fetchImpl: () => { throw new Error("the API-key method must not call the site"); }
   });
-  assert.equal(hooks.auth.methods[5].authorize, undefined);
+  assert.equal(hooks.auth.methods[2].authorize, undefined);
   assert.equal((await hooks.auth.checkin(async () => ({ type: "api", key: "sk-model" }), {})).outcome, "ineligible");
 });
 
@@ -454,7 +437,7 @@ test("chat.headers adds the model hint and a Claude session id only for Anthropi
 test("the published plugin entry builds the same provider without an internal retry filter", async () => {
   const hooks = await plugin.server({ magpie: { option: () => true } }, {});
   assert.equal(hooks.auth.provider, "anyrouter");
-  assert.equal(hooks.auth.methods.length, 6);
+  assert.equal(hooks.auth.methods.length, 3);
   assert.deepEqual(hooks.auth.options.map(option => option.key), [
     "site-today-spend",
     "site-pat-today-spend",

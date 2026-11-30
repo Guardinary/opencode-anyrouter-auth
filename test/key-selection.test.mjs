@@ -71,7 +71,7 @@ test("login with an explicit unavailable Key ID fails instead of saving a guesse
     calls.push(String(url));
     return calls.length === 1 ? json({ id: 123, username: "alice" }) : json({ ...active, id: 8 });
   } });
-  const flow = await hooks.auth.methods[3].authorize({ keyId: "7" });
+  const flow = await hooks.auth.methods[0].authorize({ keyId: "7" });
   const result = await flow.callback(JSON.stringify({ cookie: account.session, userId: account.userId }));
   assert.equal(result.type, "failed");
   assert.equal(result.access, undefined);
@@ -84,7 +84,7 @@ test("ambiguous optional discovery saves a balance-only account, never one of th
     calls.push(String(url));
     return calls.length === 1 ? json({ id: 123, username: "alice" }) : json({ items: [active, { ...active, id: 8 }], total: 2 });
   } });
-  const flow = await hooks.auth.methods[3].authorize({});
+  const flow = await hooks.auth.methods[0].authorize({});
   const result = await flow.callback(JSON.stringify({ cookie: account.session, userId: account.userId }));
   assert.equal(result.type, "success");
   assert.equal(result.access, "anyrouter");

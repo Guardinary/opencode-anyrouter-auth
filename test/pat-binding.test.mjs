@@ -10,7 +10,7 @@ const key = 'sk-synthetic-binding-model';
 const origin = 'https://anyrouter.top';
 const json = data => Response.json({ success: true, data });
 
-async function setup({ patUid = 41, patRefused = false, loginMode = 3 } = {}) {
+async function setup({ patUid = 41, patRefused = false, loginMode = 0 } = {}) {
   let time = now;
   const requests = [];
   const hooks = await createProvider({ client: { auth: { set: async () => assert.fail('read-only PAT must not replace credentials or cookie state') } } }, {}, {

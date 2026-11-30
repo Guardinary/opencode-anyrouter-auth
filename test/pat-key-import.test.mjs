@@ -25,7 +25,7 @@ async function connect(steps, extra = {}) {
     assert.ok(response, 'unexpected request');
     return response;
   } });
-  const flow = await hooks.auth.methods[4].authorize({ accessToken: pat, importModelKey: 'yes', ...extra });
+  const flow = await hooks.auth.methods[1].authorize({ accessToken: pat, importModelKey: 'yes', ...extra });
   return { result: typeof flow.callback === 'function' ? await flow.callback() : flow, requests };
 }
 const discover = 'GET /api/token/?p=1&page_size=100';
@@ -42,10 +42,17 @@ test('explicit PAT import reads one selected full Key and keeps it separate from
 });
 
 test('an explicitly selected existing Key ID is verified before the one reveal', async () => {
-  const { result, requests } = await connect([reply({ id: 41 }), reply(row(8)), reply({ key: rawKey })], { keyId: '8' });
+  const { result, requests } = await connect([reply({ id: 41 }), reply(row(8)), reply({ key: rawKey })], { importModelKey: 'by-id', keyId: '8' });
   assert.equal(result.type, 'success', result.error);
   assert.equal(JSON.parse(result.refresh).keyId, '8');
   assert.deepEqual(requests, ['GET /api/user/self', 'GET /api/token/8', 'POST /api/token/8/key']);
+});
+
+test('advanced PAT import requires an explicit positive Key ID before any request', async () => {
+  const { result, requests } = await connect([], { importModelKey: 'by-id' });
+  assert.equal(result.type, 'failed');
+  assert.match(result.error, /必须填写.*Key ID/);
+  assert.deepEqual(requests, []);
 });
 
 for (const [name, response, error] of [

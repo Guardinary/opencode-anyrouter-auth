@@ -50,7 +50,7 @@ async function fixture({ self = profile, todaySpend = false, logs } = {}) {
     },
   });
   return { requests, hooks, getAuth: async () => auth, async login(value = request, inputs = {}) {
-    const flow = await hooks.auth.methods[3].authorize(inputs);
+    const flow = await hooks.auth.methods[0].authorize(inputs);
     const result = await flow.callback(value);
     if (result.type === "success") auth = { ...result, type: "oauth" };
     return result;

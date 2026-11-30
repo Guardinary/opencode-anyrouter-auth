@@ -87,7 +87,7 @@ async function importCheck(root) {
     assert.equal(typeof entry.default.server, "function");
     const hooks = await entry.default.server({}, {}), cfg = {};
     assert.equal(hooks.auth.provider, "anyrouter");
-    assert.equal(hooks.auth.methods.length, 6);
+    assert.deepEqual(hooks.auth.methods.map(method => method.type), ["oauth", "oauth", "api"]);
     await hooks.config(cfg);
     assert.equal(cfg.provider.anyrouter.models["gpt-6.1-sol"].provider.npm, "@ai-sdk/openai");
     assert.equal(cfg.provider.anyrouter.models["claude-opus-4-6"].provider.npm, "@ai-sdk/anthropic");
