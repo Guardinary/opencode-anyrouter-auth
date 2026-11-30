@@ -53,16 +53,6 @@ test("a challenge GET cannot resurrect a server-deleted login cookie", async () 
   assert.doesNotMatch(seen[1], /session=/);
   assert.match(seen[1], /acw_sc__v2=/);
 });
-test("one operation retains warmup rotation for the single check-in POST", async () => {
-  const seen = [];
-  const site = createSiteClient({fetchImpl:async (target, init) => {
-    seen.push({path:new URL(target).pathname,cookie:init.headers.get("cookie")});
-    return seen.length === 1 ? Response.json({success:true,data:{id:123}}, {headers:{"set-cookie":"session=rotated; Path=/"}}) : Response.json({success:true,message:""});
-  }});
-  const op=site.openSession(account());
-  try { await op.self(); await op.signIn(); assert.equal(seen[1].cookie,"session=rotated"); }
-  finally {op.close();}
-});
 test("new credentials persist a jar and generation, not duplicated raw Cookie strings", () => {
   const auth=saveAccount({...account(),key:""});
   const state=JSON.parse(auth.refresh);

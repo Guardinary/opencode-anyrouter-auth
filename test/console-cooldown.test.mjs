@@ -6,7 +6,8 @@ import { saveAccount } from "../lib/accounts.mjs";
 
 const origin = "https://anyrouter.top";
 const start = Date.parse("2026-11-26T04:00:00Z");
-const account = (userId = "123") => ({ mode: "session", site: "top", siteURL: origin, userId, key: "sk-synthetic-cooldown", session: "session=synthetic-cooldown", loginGeneration: "synthetic-cooldown-login" });
+const jwtToken = () => `${Buffer.from('{"alg":"HS256"}').toString("base64url")}.${Buffer.from(JSON.stringify({ exp: Math.floor(start / 1000) + 30 * 86400 })).toString("base64url")}.sig`;
+const account = (userId = "123") => ({ mode: "session", site: "top", siteURL: origin, userId, key: "sk-synthetic-cooldown", browserAccessToken: jwtToken(), loginGeneration: "synthetic-cooldown-login" });
 const profile = () => Response.json({ success: true, data: { id: 123, quota: 500000, used_quota: 0 } });
 
 for (const [name, limited] of [
@@ -22,7 +23,6 @@ for (const [name, limited] of [
   time += 30000;
   await assert.rejects(site.self(account("456")), error => error.kind === "rate-limit" && error.retryAfterMs === 90000);
   await assert.rejects(site.request({ siteURL: origin }, "/api/pricing", { anonymous: true }), { kind: "rate-limit" });
-  await assert.rejects(site.signIn(account()), { kind: "rate-limit" });
   assert.equal(requests, 1, "cooldown must stop before GET/POST credentials are sent");
   time = start + 120000;
   assert.equal((await site.self(account())).quota, 500000);
@@ -65,7 +65,7 @@ test("ordinary path WAF and invalid credentials do not start a global cooldown",
   let requests = 0;
   const site = createSiteClient({ now: () => start, fetchImpl: async () => { requests++; return responses.shift(); } });
   await assert.rejects(site.self(account()), { kind: "waf" });
-  await assert.rejects(site.self(account()), { kind: "credentials" });
+  await assert.rejects(site.self(account()), { kind: "reauthorize" });
   assert.equal((await site.self(account())).quota, 500000);
   assert.equal(requests, 3);
 });
@@ -90,7 +90,7 @@ test("usage cooldown preserves model inference and never causes password re-logi
 test("credential failures win over incidental business rate-limit wording", async () => {
   let requests = 0;
   const site = createSiteClient({ now: () => start, fetchImpl: async () => ++requests === 1 ? Response.json({ success: false, message: "未登录，请求次数过多" }) : profile() });
-  await assert.rejects(site.self(account()), { kind: "credentials" });
+  await assert.rejects(site.self(account()), { kind: "reauthorize" });
   assert.equal((await site.self(account())).quota, 500000); assert.equal(requests, 2);
 });
 

@@ -6,7 +6,7 @@ import { applySetCookies, importCookieHeader, serializeSession } from "../lib/co
 import { setImmediate } from "node:timers/promises";
 
 const start = Date.parse("2026-11-26T04:00:00Z");
-const base = { mode: "session", site: "top", siteURL: "https://anyrouter.top", userId: "123", key: "sk-synthetic-cache", session: "session=synthetic-cache", loginGeneration: "synthetic-cache-login" };
+const base = { mode: "session", site: "top", siteURL: "https://anyrouter.top", userId: "123", key: "sk-synthetic-cache", browserAccessToken: "synthetic-cache-bearer", loginGeneration: "synthetic-cache-login" };
 const profile = (quota = 500000, headers = {}) => Response.json({ success: true, data: { id: 123, quota, used_quota: 250000 } }, { headers });
 const deferred = () => { let resolve; const promise = new Promise(done => { resolve = done; }); return { promise, resolve }; };
 async function harness(fetch, { saveError = false, extra = {} } = {}) {
@@ -70,10 +70,10 @@ test("cached usage follows a successfully persisted cookie rotation", async () =
   assert.equal(h.requests.length, 1); assert.match(cached.windows[1].display, /缓存/);
 });
 
-for (const field of ["loginGeneration", "session", "key"]) test(`changing ${field} invalidates cached usage for the same UID`, async () => {
+for (const field of ["loginGeneration", "key"]) test(`changing ${field} invalidates cached usage for the same UID`, async () => {
   const h = await harness(async (_url, _init, n) => profile(n * 500000));
   await h.hooks.auth.usage(h.getAuth);
-  const value = field === "session" ? "session=synthetic-new" : field === "key" ? "sk-synthetic-new" : "synthetic-new-login";
+  const value = field === "key" ? "sk-synthetic-new" : "synthetic-new-login";
   h.replace(saveAccount({ ...base, [field]: value }, {}, start));
   assert.equal((await h.hooks.auth.usage(h.getAuth)).balance, "$2.00"); assert.equal(h.requests.length, 2);
 });
@@ -101,10 +101,7 @@ test("expired cached balance during shared cooldown is historical text, never a 
   assert.equal(h.requests.length, 2); assert.equal(repeated.balance, undefined);
 });
 
-test("storage failures and changed login during reading never populate the cache", async () => {
-  const h = await harness(async () => profile(500000, { "set-cookie": "session=synthetic-rotated; Path=/" }), { saveError: true });
-  assert.match((await h.hooks.auth.usage(h.getAuth)).error, /保存失败/);
-  assert.match((await h.hooks.auth.usage(h.getAuth)).error, /保存失败/); assert.equal(h.requests.length, 2);
+test("a changed login during reading never populates the cache", async () => {
   const entered = deferred(), release = deferred();
   const changed = await harness(async (_url, _init, n) => { if (n === 1) { entered.resolve(); await release.promise; } return profile(); });
   const pending = changed.hooks.auth.usage(changed.getAuth); await entered.promise;
@@ -119,16 +116,6 @@ test("host-only metadata changes preserve fresh cache but logout does not", asyn
   await h.hooks.auth.usage(h.getAuth); assert.equal(h.requests.length, 1);
   h.replace(null); const missing = await h.hooks.auth.usage(h.getAuth);
   assert.equal(missing.balance, undefined); assert.equal(missing.windows.length, 0); assert.equal(h.requests.length, 1);
-});
-
-test("cache cannot outlive the console session expiry", async () => {
-  const jar = importCookieHeader("", base.siteURL, start);
-  applySetCookies(jar, new Headers({ "set-cookie": "session=synthetic-expiring; Path=/; Max-Age=10" }), `${base.siteURL}/api/user/self`, start);
-  const h = await harness(async () => profile(), { extra: { sessionState: serializeSession(jar, start) } });
-  await h.hooks.auth.usage(h.getAuth); h.time(start + 10000);
-  const expired = await h.hooks.auth.usage(h.getAuth);
-  assert.equal(expired.balance, undefined); assert.match(expired.error, /会话|令牌/);
-  assert.equal(h.requests.length, 1);
 });
 
 const browserToken = (exp, claims = {}) => [

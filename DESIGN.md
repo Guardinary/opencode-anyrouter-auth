@@ -16,8 +16,7 @@ magpie 负责账号文件、账号选择、路由／故障转移、并发上限�
 | [site client](<lib/site-client.mjs>) | 有界站点 HTTP、profile／已有 Key 校验、单次 POST、本地挑战计算 |
 | [usage](<lib/usage.mjs>) | 单一 quota 换算率、北京时间统计和完整日志回退 |
 | [usage cache](<lib/usage-cache.mjs>) | 凭据隔离的短缓存、真实采样时间、独立取消的并发合并 |
-| [external calls](<lib/external-calls.mjs>) | GUI 自动排除当前 Key／高级白名单校验、完整有界日志分页与最小化消费导出 |
-| [call journal](<lib/call-journal.mjs>) | 可选、有界、保留背压的用量观察和同 Key 尽力匹配，不持久化正文 |
+| [external calls](<lib/external-calls.mjs>) | 现代无模型 Key 账号的完整有界日志分页与最小化消费导出 |
 | [model pricing](<lib/model-pricing.mjs>) | 显式计价分组、USD／百万 token 换算与未知价格保护 |
 | [catalog](<lib/catalog.mjs>) | 权威账号模型列表、SDK 分派与保守兜底 |
 | [model metadata](<lib/model-metadata.mjs>) | 逐字段能力、上限、显式 false 与 variants |
@@ -32,7 +31,7 @@ magpie 负责账号文件、账号选择、路由／故障转移、并发上限�
 
 ## 2. 登录与已有 Key
 
-默认三个入口：官网登录交接与 PAT／旧系统令牌用 OAuth 形状，原生模型 Key 用宿主 `api` 方法。高级插件选项 `legacyPasswordLogin` 可另启直接密码入口。密码／令牌返回 `method: auto`；官网交接（包括官网的 GitHub 和 LinuxDO 登录）返回 `method: code`，人工导入本站 `/api/user/self` 或个人仪表盘请求的 cURL，也可输入 Bearer JSON。仪表盘请求只用作 Bearer 来源，实际验证固定访问 `/api/user/self`；不导入其参数、Cookie 或其他客户端头，不主动刷新。旧 Cookie／UID 交接仍独立兼容；两套凭据不混发。
+默认三个入口：官网登录交接与 PAT 用 OAuth 形状，原生模型 Key 用宿主 `api` 方法。高级插件选项 `legacyPasswordLogin` 可另启直接密码入口。密码／令牌返回 `method: auto`；官网交接（包括官网的 GitHub 和 LinuxDO 登录）返回 `method: code`，人工导入本站 `/api/user/self` 或个人仪表盘请求的 cURL，也可输入 Bearer JSON。仪表盘请求只用作 Bearer 来源，实际验证固定访问 `/api/user/self`；不导入其参数、Cookie 或其他客户端头，不主动刷新。旧 Cookie／UID 交接仍可被解析，但 rc.52 只接受 Bearer，不能用于站点请求；两套凭据不混发。
 
 显式密码连接至多发送一次认证 POST。新版只有明确允许普通密码且不需要加密或 Turnstile 时才发送；MFA 转交浏览器，不重放。验证 AuthBundle 中的 UID 与官方 `self` 一致后，仅保存短期 Bearer，不保存密码或刷新 Cookie。登录回调不调用签到接口，不把登录成功当作奖励到账证明。新版凭据不进入旧 Key 发现。仅显式选择的独立 PAT 导入可以按目标 ID 读取一把已有完整模型 Key。新增未配置模型 Key 的新版账号按 UID 与凭据类型取独立的站点账号名，避免被 Magpie 与同 UID 的推理账号合并。站点登录可绑定经同 UID 校验的用量 PAT，写在独立字段；它只替换查询使用的凭据，不更新旧会话 Cookie，也不作为签到或推理凭据。
 
@@ -60,9 +59,9 @@ usage／checkin 按站点 UID 串行执行。执行与 POST 前检查凭据快�
 
 ## 4. 签到与站点 HTTP
 
-登录不等于签到。新版 `auth.checkin` 对有效登录 JWT 先校验 `self` 的 UID，再读取 `/api/user/checkin`；仅在站点确认已开启且尚未签到时提交一次同路径 POST。PAT 不访问签到接口；没有刷新 Cookie、自动重登和跨路径 POST 回退。旧版仍兼容 `self → sign_in`；只有 self 明确拒绝会话且用户已授权保存密码时才尝试旧版恢复。状态预检发现新版即停止，不提交密码；WAF、网络和限流也不触发恢复。
+登录不等于签到。新版 `auth.checkin` 对有效登录 JWT 先校验 `self` 的 UID，再读取 `/api/user/checkin`；仅在站点确认已开启且尚未签到时提交一次同路径 POST。PAT 不访问签到接口；没有刷新 Cookie、自动重登和跨路径 POST 回退。旧版 `sign_in` 与旧密码恢复已移除：非 Bearer 账号本地返回需要迁移的提示，不联网、不提交密码。
 
-登录与两个签到端点的 POST 均不重放。旧版 `sign_in` 仅发送站点 Cookie、New-Api-User、浏览器／XHR 头和空 JSON，Session 必须对精确 URL 有效。新版以站点确认的 `quota_awarded` 按 `quotaPerUnit` 换算，不把原始额度当美元。
+登录与签到 POST 均不重放。新版以站点确认的 `quota_awarded` 按 `quotaPerUnit` 换算，不把原始额度当美元。
 
 只读 GET 可对唯一的已知 40-hex arg1 做固定本地排列／XOR，并最多重试一次。**没有远端 JS 执行器**；未知挑战、人机验证与路径规则保留为明确失败，必要时人工浏览器处理。
 
@@ -76,9 +75,9 @@ usage／checkin 按站点 UID 串行执行。执行与 POST 前检查凭据快�
 
 金额使用整数长除法；标准换算率精确到单 quota，非常规率最多展开 18 位小数并截断。合法安全整数率不会把单 quota 显示成零，不宣称任意分母能精确用有限小数表示。
 
-额度从 self 读取余额和累计消耗。PAT 账号的 `site-pat-today-spend` 默认开启，非 PAT 账号的 `site-today-spend` 默认关闭。两个开关分别控制是否查询北京时间今日消耗；PAT 不豁免站点限流。新版直接查本人消费日志，不探测 `stat`；旧版保留 `stat` 优先及完整分页回退。分页每页 100 条、最多 20 页；未知或不完整数据不计作零，不返回部分总数，取消或限流不触发另一次回退。
+额度从 self 读取余额和累计消耗。PAT 账号的 `site-pat-today-spend` 默认开启，非 PAT 账号的 `site-today-spend` 默认关闭。两个开关分别控制是否查询北京时间今日消耗；PAT 不豁免站点限流。新版直接查本人消费日志，不使用 `stat`。分页每页 100 条、最多 20 页；未知或不完整数据不计作零，不返回部分总数，取消或限流不触发另一次回退。非 Bearer 旧账号不再读取站点余额／用量，只返回迁移提示。
 
-`auth.calls` 单独显式开启。新版仅无模型 Key 时读取有界日志：首次最多 24 小时，已有游标最多补查 7 天。时间区间按秒分割、不重叠，每段最多 24 小时，所有段共享 20 页预算，完整读取后才交付。以 UID 作用域内的 `request_id` 哈希跨段去重，不使用可能变化的展示序号。新版与旧版缓存计数按各自日志口径转换，费用仍取服务器的 `quota`。缺少可靠的模型 Key→`token_id` 绑定时不猜测；旧版兼容和来源限制见[站外同步规则](<README.md#站外用量同步显式开启>)。
+`auth.calls` 单独显式开启。新版仅无模型 Key 时读取有界日志：首次最多 24 小时，已有游标最多补查 7 天。时间区间按秒分割、不重叠，每段最多 24 小时，所有段共享 20 页预算，完整读取后才交付。以 UID 作用域内的 `request_id` 哈希跨段去重，不使用可能变化的展示序号。费用仍取服务器的 `quota`。旧版非 Bearer 运行时的站外同步（含高级白名单／同 Key 匹配）已移除。
 
 同凭据额度并发读取合并，调用者独立取消；成功结果在当前实例缓存 60 秒，最多 64 个凭据作用域。缓存显示实际 self 完成的北京时间；登录／凭据变化、Cookie 到期、保存失败和今日跨日不会复用新鲜样本。共享控制台冷却期间的过期样本最多保留 5 分钟，只展示历史文本，不返回数值钱包。详见[额度使用规则](<README.md#余额累计消耗与今日消耗>)。
 

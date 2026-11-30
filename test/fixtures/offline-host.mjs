@@ -43,7 +43,7 @@ export async function openOfflineFixture(bun) {
   const state = { listMode: "success", rows: [
     { id: "fixture-responses", supported_endpoint_types: ["responses"], context_length: 10000 },
     { id: "fixture-messages", supported_endpoint_types: ["anthropic"], context_length: 10000 },
-  ], prices: [], groupRatios: { default: 1 }, tokens: [], logs: undefined, cookie: "s123", selfRotation: false, expiredSession: false };
+  ], prices: [], groupRatios: { default: 1 }, tokens: [], logs: undefined };
   const server = http.createServer(async (req, res) => {
     try {
       const url = new URL(req.url, "http://127.0.0.1");
@@ -56,54 +56,33 @@ export async function openOfflineFixture(bun) {
       if (req.headers["x-test-upstream-origin"] !== "https://anyrouter.top" || req.headers["x-test-redirect-policy"] !== "manual") {
         return send({ success: false, message: "Offline fixture boundary was not active" }, 500);
       }
-      const authorized = !state.expiredSession && req.headers["new-api-user"] === "123" &&
-        (String(req.headers.cookie ?? "").split(/;\s*/).includes(`session=${state.cookie}`) || req.headers.authorization === "synthetic-system-token");
       if (url.pathname === "/api/status") return send({ success: true, data: { turnstile_check: false, quota_per_unit: 500000,
         ...(state.modernPasswordLogin ? { password_login_enabled: true, password_login_encryption_enabled: false } : {}) } });
       if (url.pathname === "/api/user/login" && req.method === "POST") {
-        if (state.modernPasswordLogin) {
-          const exp = Math.floor(Date.now() / 1000) + 900;
-          state.browserBearer = `eyJhbGciOiJIUzI1NiJ9.${Buffer.from(JSON.stringify({ exp })).toString("base64url")}.synthetic-signature`;
-          return send({ success: true, data: { access_token: state.browserBearer, token_type: "Bearer", access_expires_at: exp, user: profile } }, 200,
-            { "set-cookie": "synthetic_refresh=never-persist; Path=/api/user/auth; HttpOnly" });
-        }
-        state.cookie = "s123";
-        return send({ success: true, data: profile }, 200, { "set-cookie": "session=s123; Path=/; HttpOnly" });
+        if (!state.modernPasswordLogin) return send({ success: false, message: "modern password login required" }, 400);
+        const exp = Math.floor(Date.now() / 1000) + 900;
+        state.browserBearer = `eyJhbGciOiJIUzI1NiJ9.${Buffer.from(JSON.stringify({ exp })).toString("base64url")}.synthetic-signature`;
+        return send({ success: true, data: { access_token: state.browserBearer, token_type: "Bearer", access_expires_at: exp, user: profile } }, 200,
+          { "set-cookie": "synthetic_refresh=never-persist; Path=/api/user/auth; HttpOnly" });
       }
+      const bearerReady = () => [state.browserBearer, state.usagePat].filter(Boolean).some(token => req.headers.authorization === `Bearer ${token}`) && !req.headers.cookie && !req.headers["new-api-user"];
       if (url.pathname === "/api/user/self") {
-        if (state.browserBearer) {
-          if (![state.browserBearer, state.usagePat].filter(Boolean).some(token => req.headers.authorization === `Bearer ${token}`) || req.headers.cookie || req.headers["new-api-user"]) {
-            return send({ success: false, code: "AUTH_UNAUTHORIZED", message: "Unauthorized, invalid access token" }, 401);
-          }
-          return send({ success: true, data: profile }, 200, { "set-cookie": "synthetic_refresh=not-for-plugin; Path=/; HttpOnly" });
-        }
-        if (!authorized) return send({ success: false, message: "未登录" }, 401);
-        const headers = {};
-        if (state.selfRotation) {
-          state.cookie = `${state.cookie}-rotated`;
-          headers["set-cookie"] = `session=${state.cookie}; Path=/; HttpOnly; Max-Age=3600`;
-        }
-        return send({ success: true, data: profile }, 200, headers);
+        // rc.52 dashboard auth is Authorization Bearer only; no Cookie or opaque-token path.
+        if (!bearerReady()) return send({ success: false, code: "AUTH_UNAUTHORIZED", message: "Unauthorized, invalid access token" }, 401);
+        return send({ success: true, data: profile }, 200, { "set-cookie": "synthetic_refresh=not-for-plugin; Path=/; HttpOnly" });
       }
       if (url.pathname === "/api/user/checkin") {
-        if (!state.modernPasswordLogin || req.headers.authorization !== `Bearer ${state.browserBearer}` || req.headers.cookie || req.headers["new-api-user"]) {
+        if (!state.browserBearer || req.headers.authorization !== `Bearer ${state.browserBearer}` || req.headers.cookie || req.headers["new-api-user"]) {
           return send({ success: false, code: "AUTH_UNAUTHORIZED" }, 401);
         }
         if (req.method === "GET") return send({ success: true, data: { enabled: true, stats: { checked_in_today: false } } });
         if (req.method === "POST") return send({ success: true, data: { quota_awarded: 250000, checkin_date: "2026-11-30" } });
       }
-      if (url.pathname === "/api/user/sign_in" && req.method === "POST") {
-        if (!authorized) return send({ success: false, message: "未登录" }, 401);
-        return send({ success: true, message: "签到成功", data: { reward: 5 } });
-      }
-      if (url.pathname === "/api/log/self/stat") {
-        res.writeHead(200, { "content-type": "text/html", "x-tengine-error": "http_security_level_rule" });
-        return res.end("<html>security level rule</html>");
-      }
+      // Old /api/user/sign_in is gone: the route does not exist and the plugin must not call it.
+      if (url.pathname === "/api/user/sign_in") return send({ success: false, message: "not supported" }, 404);
       if (url.pathname === "/api/log/self") {
-        const modern = [state.browserBearer, state.usagePat].filter(Boolean).some(token => req.headers.authorization === `Bearer ${token}`) && !req.headers.cookie && !req.headers["new-api-user"];
-        if (!authorized && !modern) return send({ success: false, message: "未登录" }, 401);
-        if (modern && (req.method !== "GET" || url.searchParams.get("type") !== "2")) return send({ success: false, message: "Invalid fixture query" }, 400);
+        if (!bearerReady()) return send({ success: false, message: "未登录" }, 401);
+        if (req.method !== "GET" || url.searchParams.get("type") !== "2") return send({ success: false, message: "Invalid fixture query" }, 400);
         if (Array.isArray(state.logs)) {
           const rows = state.logs.filter(row => row.created_at >= Number(url.searchParams.get("start_timestamp")) && row.created_at <= Number(url.searchParams.get("end_timestamp")));
           const page = Number(url.searchParams.get("p")), size = Number(url.searchParams.get("page_size"));
@@ -112,16 +91,14 @@ export async function openOfflineFixture(bun) {
         return send({ success: true, data: { items: [{ id: 1, type: 2, user_id: 123, quota: 1000000, created_at: Number(url.searchParams.get("end_timestamp")) }], total: 1 } });
       }
       if (url.pathname.startsWith("/api/token/")) {
-        if (state.revealModelKey && state.browserBearer && req.headers.authorization === `Bearer ${state.browserBearer}` && !req.headers.cookie && !req.headers["new-api-user"]) {
-          if (req.method === "GET" && url.pathname === "/api/token/" && url.search === "?p=1&page_size=100") {
-            return send({ success: true, data: { page: 1, page_size: 100, total: 1, items: [{ id: 91, user_id: 123, status: 1, expired_time: -1, unlimited_quota: true, key: "abcd******wxyz" }] } });
-          }
-          if (req.method === "POST" && url.pathname === "/api/token/91/key") return send({ success: true, data: { key: apiKey.slice(3) } });
+        if (!(state.revealModelKey && state.browserBearer && req.headers.authorization === `Bearer ${state.browserBearer}` && !req.headers.cookie && !req.headers["new-api-user"])) {
+          return send({ success: false, message: "未登录" }, 401);
         }
-        if (!authorized) return send({ success: false, message: "未登录" }, 401);
-        const selected = /^\/api\/token\/(\d+)$/.exec(url.pathname);
-        return selected ? send({ success: true, data: state.tokens.find(item => String(item.id) === selected[1]) ?? {} }) :
-          send({ success: true, data: { items: state.tokens, total: state.tokens.length } });
+        if (req.method === "GET" && url.pathname === "/api/token/" && url.search === "?p=1&page_size=100") {
+          return send({ success: true, data: { page: 1, page_size: 100, total: 1, items: [{ id: 91, user_id: 123, status: 1, expired_time: -1, unlimited_quota: true, key: "abcd******wxyz" }] } });
+        }
+        if (req.method === "POST" && url.pathname === "/api/token/91/key") return send({ success: true, data: { key: apiKey.slice(3) } });
+        return send({ success: false, message: "Unsupported token fixture path" }, 404);
       }
       if (url.pathname === "/api/pricing") return send({ success: true, data: state.prices, group_ratio: state.groupRatios });
       if (url.pathname === "/v1/models") {

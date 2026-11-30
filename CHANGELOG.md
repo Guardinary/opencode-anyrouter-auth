@@ -2,6 +2,12 @@
 
 本文件记录 `opencode-anyrouter-auth` 的版本变更。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [SemVer](https://semver.org/lang/zh-CN/)。
 
+## [Unreleased] — 2026-11-30（收紧到 rc.52：移除不可达旧运行时）
+
+- 以「唯一上游 = anyrouter.top New API v1.0.0-rc.52」为准，移除上游不存在的旧运行时：旧 `/api/user/sign_in` 签到、旧不透明系统令牌请求、旧 Cookie／密码站点鉴权、旧 `/api/log/self/stat` 今日消耗路径，以及仅由旧账号可达的旧 Key 发现与旧站外同步口径。
+- 旧账号记录仍可解析，但站点读写与签到本地返回迁移提示、零网络请求；请用浏览器登录 Bearer 或 `nap_` PAT。现代浏览器 JWT／PAT／模型 Key 行为不变。
+- 移除残留死代码：同 Key 观察 journal（`lib/call-journal.mjs`）、`site-external-same-key` 开关、高级 `externalUsageKeyIds` 白名单与旧版外部调用缓存口径。站外同步只保留现代无模型 Key 账号的自动日志同步，行为不变。
+
 ## [0.2.6] — 2026-11-30（登录精简与签到修复）
 
 - 默认登录菜单精简为官网登录、PAT 和模型 Key。合并 GitHub／LinuxDO 交接，移除邮箱、请求头和保存密码的表单项；PAT 指定 Key ID 作为高级分支。保留手填模型 Key 与旧账号兼容。

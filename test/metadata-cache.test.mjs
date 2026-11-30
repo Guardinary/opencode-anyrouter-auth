@@ -2,9 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { setImmediate } from "node:timers/promises";
 import { createCatalog } from "../lib/catalog.mjs";
-import { createSiteClient } from "../lib/site-client.mjs";
 import { createPublicPricing } from "../lib/model-pricing.mjs";
-import { readUsage } from "../lib/usage.mjs";
 
 const origin = "https://anyrouter.top", start = Date.parse("2026-11-26T04:00:00Z");
 const account = { mode: "session", siteURL: origin, userId: "123", session: "session=synthetic-metadata", key: "sk-synthetic-metadata", hasModelKey: true };
@@ -92,36 +90,4 @@ test("synchronous cancellation at public fetch entry rejects promptly and cannot
   finally { release.resolve(); await rejected; }
   assert.match((await rejected).message, /synthetic synchronous cancellation/);
   await read(); assert.equal(requests, 2);
-});
-
-for (const kind of ["waf", "inactive"]) test(`a known ${kind} stat path is skipped for fifteen minutes without pausing self or logs`, async () => {
-  let time = start, stats = 0;
-  const paths = [];
-  const site = createSiteClient({ now: () => time, fetchImpl: async url => {
-    const path = new URL(url).pathname; paths.push(path);
-    if (path === "/api/user/self") return Response.json({ success: true, data: { id: 123, quota: 500000, used_quota: 0 } });
-    if (path === "/api/log/self/stat") {
-      stats++;
-      if (stats === 1) return kind === "waf" ? new Response("<html>blocked</html>", { status: 403, headers: { "x-tengine-error": "http_security_level_rule" } }) : Response.json({ success: false }, { status: 404 });
-      return Response.json({ success: true, data: { quota: 250000 } });
-    }
-    assert.equal(path, "/api/log/self"); return Response.json({ success: true, data: { items: [], total: 0 } });
-  } });
-  const read = () => readUsage(site, account, { now: () => time });
-  assert.match((await read()).windows[2].display, /消费日志汇总/);
-  time = start + 899999; assert.equal((await read()).balance, "$1.00");
-  assert.deepEqual(paths, ["/api/user/self", "/api/log/self/stat", "/api/log/self", "/api/user/self", "/api/log/self"]);
-  assert.equal(site.cooldownMs(), 0);
-  time = start + 900000; assert.match((await read()).windows[2].display, /^\$0\.50（/); assert.equal(stats, 2);
-});
-
-test("transient network stat failure does not create a blocked-path cooldown", async () => {
-  let stats = 0;
-  const site = createSiteClient({ now: () => start, fetchImpl: async url => {
-    const path = new URL(url).pathname;
-    if (path === "/api/user/self") return Response.json({ success: true, data: { id: 123, quota: 1, used_quota: 0 } });
-    if (path === "/api/log/self/stat") { if (++stats === 1) throw new Error("synthetic temporary network fault"); return Response.json({ success: true, data: { quota: 1 } }); }
-    return Response.json({ success: true, data: { items: [], total: 0 } });
-  } });
-  await readUsage(site, account); await readUsage(site, account); assert.equal(stats, 2);
 });

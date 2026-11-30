@@ -6,11 +6,10 @@ import { createSiteClient } from "../lib/site-client.mjs";
 import { formatUSD, quotaRate, readUsage } from "../lib/usage.mjs";
 
 const now = Date.parse("2026-11-24T04:00:00Z"), timestamp = Math.floor(now / 1000);
-const account = { mode: "session", site: "top", siteURL: "https://anyrouter.top", apiBase: "https://anyrouter.top/v1", userId: "123", session: "session=synthetic-usage", checkinEnabled: false, loginGeneration: "synthetic-usage-login" };
+const account = { mode: "session", site: "top", siteURL: "https://anyrouter.top", apiBase: "https://anyrouter.top/v1", userId: "123", browserAccessToken: "synthetic-usage", checkinEnabled: false, loginGeneration: "synthetic-usage-login" };
 const json = data => Response.json({ success: true, data });
 const profile = () => json({ id: 123, username: "alice", quota: 2000000, used_quota: 1000000 });
-const blocked = () => new Response("<html>blocked</html>", { headers: { "content-type": "text/html" } });
-const item = id => ({ ...(id === undefined ? {} : { id }), type: 2, quota: 1, created_at: timestamp, user_id: 123 });
+const item = id => ({ ...(id === undefined ? {} : { id }), type: 2, quota: 1, created_at: timestamp, user_id: 123, request_id: `req-${String(id ?? 0).padStart(6, "0")}-end` });
 const page = (items, total, number = 1) => json({ items, total, page: number, page_size: 100 });
 async function run(steps, signal) {
   const calls = [];
@@ -38,7 +37,7 @@ for (const rate of [1000000000001, Number.MAX_SAFE_INTEGER]) {
 
 test("one alternate conversion rate governs balance, numeric wallet, total and today's single quota", async () => {
   let auth = saveAccount(account);
-  const steps = [profile(), json({ quota: 1 })];
+  const steps = [profile(), page([item(1)], 1)];
   const hooks = await createProvider({ magpie: { option: (_provider, key) => key === "site-today-spend" ? true : undefined }, client: { auth: { set: async ({ body }) => { auth = body; } } } }, { quotaPerUnit: 1000000 }, {
     now: () => now, fetchImpl: async () => { assert.ok(steps.length); return steps.shift(); },
   });
@@ -47,7 +46,7 @@ test("one alternate conversion rate governs balance, numeric wallet, total and t
   assert.equal(result.windows[0].display, "$1.00");
   assert.equal(result.windows[1].balance, 2);
   assert.equal(result.windows[1].display, "$2.00");
-  assert.match(result.windows[2].display, /^\$0\.000001（/);
+  assert.match(result.windows[2].display, /^\$0\.000001（消费日志汇总）（/);
 });
 
 for (const [name, pages] of [
@@ -58,7 +57,7 @@ for (const [name, pages] of [
   ["wrong page number", [page([item(1)], 1, 2)]],
 ]) {
   test(`${name} produces unknown daily usage, never a partial or zero estimate`, async () => {
-    const { result, calls } = await run([profile(), blocked(), ...pages]);
+    const { result, calls } = await run([profile(), ...pages]);
     assert.equal(result.balance, "$2.00");
     assert.equal(result.signIn, "kept");
     const daily = result.windows.find(window => window.name === "今日消耗");
@@ -68,20 +67,17 @@ for (const [name, pages] of [
   });
 }
 
-for (const stage of ["stat", "log page"]) {
-  test(`cancelling the ${stage} stops fallback/pagination without publishing a partial result`, async () => {
-    const controller = new AbortController();
-    let calls = 0;
-    const site = createSiteClient({ now: () => now, fetchImpl: async () => {
-      calls++;
-      if (calls === 1) return profile();
-      if (stage === "log page" && calls === 2) return blocked();
-      controller.abort();
-      return stage === "stat" ? json({ quota: 0 }) : page([item(1)], 1000);
-    } });
-    const op = site.openSession(account, { signal: controller.signal });
-    try { await assert.rejects(readUsage(op, account, { now: () => now, signal: op.signal }), { name: "AbortError" }); }
-    finally { op.close(); }
-    assert.equal(calls, stage === "stat" ? 2 : 3);
-  });
-}
+test("cancelling log pagination stops without publishing a partial result", async () => {
+  const controller = new AbortController();
+  let calls = 0;
+  const site = createSiteClient({ now: () => now, fetchImpl: async () => {
+    calls++;
+    if (calls === 1) return profile();
+    controller.abort();
+    return page([item(1)], 1000);
+  } });
+  const op = site.openSession(account, { signal: controller.signal });
+  try { await assert.rejects(readUsage(op, account, { now: () => now, signal: op.signal }), { name: "AbortError" }); }
+  finally { op.close(); }
+  assert.equal(calls, 2);
+});

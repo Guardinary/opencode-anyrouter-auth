@@ -81,7 +81,7 @@ test("legacy API and mixed credentials migrate without opting into check-in", ()
   assert.equal(mixed.apiBase, "https://anyrouter.top/v1");
   assert.equal(mixed.siteURL, "https://anyrouter.top");
   assert.equal(mixed.checkinEnabled, false);
-  assert.equal(accountCapabilities(mixed).usage, true);
+  assert.equal(accountCapabilities(mixed).usage, false);
   assert.doesNotMatch(saveAccount(mixed).refresh, /legacy-password/);
 
   const selected = readAccount({ type: "api", key: "key", metadata: { site: "top", apiEndpoint: "top" } });
@@ -185,12 +185,20 @@ test("site identity enrichment verifies UID and never promotes a remark into an 
 });
 
 test("account capabilities separate inference, usage and check-in", () => {
+  const jwt = `${Buffer.from('{"alg":"HS256"}').toString("base64url")}.${Buffer.from(JSON.stringify({ exp: Math.floor(Date.now() / 1000) + 900 })).toString("base64url")}.sig`;
+  const pat = `nap_${"SyntheticCap".padEnd(43, "x")}`;
+  // rc.52 accepts Authorization Bearer only; Cookie/password/opaque token records
+  // still parse but have no console capability.
   const password = readAccount(saveAccount(account({ key: "", checkinEnabled: false })));
-  assert.deepEqual(accountCapabilities(password), { inference: false, usage: true, checkin: true });
+  assert.deepEqual(accountCapabilities(password), { inference: false, usage: false, checkin: false });
   const session = readAccount(saveAccount(account({ mode: "session", key: "", password: "", checkinEnabled: true })));
-  assert.deepEqual(accountCapabilities(session), { inference: false, usage: true, checkin: true });
+  assert.deepEqual(accountCapabilities(session), { inference: false, usage: false, checkin: false });
   const token = readAccount(saveAccount(account({ mode: "access-token", key: "", password: "", session: "", accessToken: "system-token" })));
-  assert.deepEqual(accountCapabilities(token), { inference: false, usage: true, checkin: false });
+  assert.deepEqual(accountCapabilities(token), { inference: false, usage: false, checkin: false });
+  const bearer = readAccount(saveAccount(account({ mode: "session", key: "", password: "", checkinEnabled: false, browserAccessToken: jwt })));
+  assert.deepEqual(accountCapabilities(bearer), { inference: false, usage: true, checkin: true });
+  const patAccount = readAccount(saveAccount(account({ mode: "access-token", key: "", password: "", session: "", browserAccessToken: pat })));
+  assert.deepEqual(accountCapabilities(patAccount), { inference: false, usage: true, checkin: false });
 });
 
 test("Beijing-day boundaries are independent of the runtime timezone", () => {

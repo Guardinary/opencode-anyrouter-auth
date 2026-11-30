@@ -12,6 +12,8 @@ const rawJson = (body, status = 200, headers = {}) => new Response(JSON.stringif
   status,
   headers: { "content-type": "application/json", ...headers }
 });
+// rc.52 reads balance and today's spend from a browser Bearer / PAT only; the
+// opaque token below is a standalone credential, not a model key.
 const account = (extra = {}) => ({
   mode: "session",
   site: "top",
@@ -21,14 +23,13 @@ const account = (extra = {}) => ({
   keyId: "",
   userId: "123",
   username: "alice",
-  password: "",
-  session: "session=site",
-  accessToken: "",
+  browserAccessToken: "synthetic-browser-token",
   headers: "",
   checkinEnabled: false,
   ...extra
 });
 const stored = extra => saveAccount(account(extra));
+const logPage = (items, total, page = 1) => json({ items, total, page, page_size: 100 });
 
 function harness(steps) {
   const calls = [];
@@ -44,17 +45,17 @@ function harness(steps) {
 async function runUsage(steps, { now = Date.now, extra = {} } = {}) {
   const h = harness(steps);
   let auth = stored(extra);
-  const hooks = await createProvider({ magpie: { option: (_provider, key) => key === "site-today-spend" ? true : undefined }, client: { auth: { set: async ({ body }) => { auth = body; } } } }, {}, { fetchImpl: h.fetchImpl, now: typeof now === "function" ? now : () => now });
+  const hooks = await createProvider({ magpie: { option: (_provider, key) => key === "site-today-spend" || key === "site-pat-today-spend" ? true : undefined }, client: { auth: { set: async ({ body }) => { auth = body; } } } }, {}, { fetchImpl: h.fetchImpl, now: typeof now === "function" ? now : () => now });
   return { hooks, h, usage: await hooks.auth.usage(async () => auth, {}) };
 }
 
 const dayNow = Date.parse("2026-11-08T04:00:00Z");
 const dayStart = Date.parse("2026-11-07T16:00:00Z") / 1000;
 
-test("usage reads user balance, used_quota and the today stat window", async () => {
+test("usage reads user balance, used_quota and the today consume-log window", async () => {
   const { h, usage } = await runUsage([
     json({ id: 123, username: "alice", quota: 1_250_000, used_quota: 2_500_000 }),
-    json({ quota: 300_000 })
+    logPage([{ id: 1, user_id: 123, type: 2, quota: 300_000, created_at: dayStart, request_id: "req-0001-aaa" }], 1)
   ], { now: dayNow });
 
   assert.equal(usage.plan, "alice");
@@ -66,32 +67,21 @@ test("usage reads user balance, used_quota and the today stat window", async () 
   assert.equal(usage.windows[1].balance, 2.5);
   assert.equal(usage.windows[1].unit, "USD");
   assert.equal(usage.windows[1].display, "$2.50");
-  assert.equal(usage.windows[2].display, "$0.60（2026-11-08，北京时间）");
+  assert.equal(usage.windows[2].display, "$0.60（消费日志汇总）（2026-11-08，北京时间）");
   assert.equal(usage.windows[2].aside, true);
-  assert.deepEqual(h.calls.map(call => call.url.pathname), ["/api/user/self", "/api/log/self/stat"]);
+  assert.deepEqual(h.calls.map(call => call.url.pathname), ["/api/user/self", "/api/log/self"]);
   assert.equal(h.calls[1].url.searchParams.get("type"), "2");
   assert.equal(h.calls[1].url.searchParams.get("start_timestamp"), String(dayStart));
   assert.equal(h.calls[1].url.searchParams.get("end_timestamp"), String(Math.floor(dayNow / 1000)));
 });
 
-test("stat blocked by http_security_level_rule falls back to complete consume-log pagination", async () => {
+test("consume-log pagination sums complete, consistent pages", async () => {
   const rows = Array.from({ length: 230 }, (_, index) => ({
-    type: 2,
-    quota: 1000,
-    created_at: dayStart + index
+    id: index + 1, user_id: 123, type: 2, token_id: 9, quota: 1000, created_at: dayStart + index, request_id: `req-${String(index + 1).padStart(6, "0")}-end`
   }));
-  const page = (from, count, total, number) => json({
-    items: rows.slice(from, from + count),
-    total,
-    page: number,
-    page_size: 100
-  });
+  const page = (from, count, total, number) => json({ items: rows.slice(from, from + count), total, page: number, page_size: 100 });
   const { h, usage } = await runUsage([
     json({ id: 123, username: "alice", quota: 1_250_000, used_quota: 2_500_000 }),
-    new Response("<html>WAF security level</html>", {
-      status: 200,
-      headers: { "content-type": "text/html", "x-tengine-error": "denied by http_security_level_rule" }
-    }),
     page(0, 100, 230, 1),
     page(100, 100, 230, 2),
     page(200, 30, 230, 3)
@@ -100,31 +90,21 @@ test("stat blocked by http_security_level_rule falls back to complete consume-lo
   assert.equal(usage.balance, "$2.50");
   assert.equal(usage.windows[2].display, "$0.46（消费日志汇总）（2026-11-08，北京时间）");
   assert.doesNotMatch(usage.windows[2].display, /不可用/);
-  assert.deepEqual(h.calls.map(call => call.url.pathname), [
-    "/api/user/self",
-    "/api/log/self/stat",
-    "/api/log/self",
-    "/api/log/self",
-    "/api/log/self"
-  ]);
-  assert.deepEqual(h.calls.slice(2).map(call => call.url.searchParams.get("p")), ["1", "2", "3"]);
-  assert.ok(h.calls.slice(2).every(call => call.url.searchParams.get("type") === "2"));
-  assert.equal(h.calls.filter(call => call.url.pathname === "/api/log/self/stat").length, 1);
+  assert.deepEqual(h.calls.map(call => call.url.pathname), ["/api/user/self", "/api/log/self", "/api/log/self", "/api/log/self"]);
+  assert.deepEqual(h.calls.slice(1).map(call => call.url.searchParams.get("p")), ["1", "2", "3"]);
+  assert.ok(h.calls.slice(1).every(call => call.url.searchParams.get("type") === "2"));
 });
 
 test("inconsistent pagination totals become unknown rather than a partial or zero total", async () => {
   const { usage } = await runUsage([
     json({ id: 123, username: "alice", quota: 1_250_000, used_quota: 2_500_000 }),
-    new Response("<html>blocked</html>", {
-      headers: { "content-type": "text/html", "x-tengine-error": "denied by http_security_level_rule" }
-    }),
-    json({ items: [{ type: 2, quota: 1, created_at: dayStart }, { type: 2, quota: 1, created_at: dayStart + 1 }], total: 3, page: 1, page_size: 100 }),
-    json({ items: [{ type: 2, quota: 1, created_at: dayStart + 2 }], total: 4, page: 2, page_size: 100 })
+    json({ items: [{ id: 1, user_id: 123, type: 2, quota: 1, created_at: dayStart, request_id: "req-000001-aa" }, { id: 2, user_id: 123, type: 2, quota: 1, created_at: dayStart + 1, request_id: "req-000002-aa" }], total: 3, page: 1, page_size: 100 }),
+    json({ items: [{ id: 3, user_id: 123, type: 2, quota: 1, created_at: dayStart + 2, request_id: "req-000003-aa" }], total: 4, page: 2, page_size: 100 })
   ], { now: dayNow });
 
   assert.equal(usage.balance, "$2.50");
   assert.match(usage.windows[2].display, /不可用/);
-  assert.match(usage.windows[2].display, /分页总数变化/);
+  assert.match(usage.windows[2].display, /分页/);
   assert.doesNotMatch(usage.windows[2].display, /\$0\.00/);
 });
 
@@ -132,16 +112,13 @@ test("incomplete and malformed log pages never fabricate a total", async t => {
   const badPages = [
     ["empty data object", json({})],
     ["empty page before expected total", json({ items: [], total: 5, page: 1, page_size: 100 })],
-    ["non-numeric quota", json({ items: [{ type: 2, quota: "oops" }], total: 1, page: 1, page_size: 100 })],
-    ["created_at outside today", json({ items: [{ type: 2, quota: 1, created_at: dayStart - 1 }], total: 1, page: 1, page_size: 100 })]
+    ["non-numeric quota", json({ items: [{ id: 1, user_id: 123, type: 2, quota: "oops", created_at: dayStart, request_id: "req-000001-aa" }], total: 1, page: 1, page_size: 100 })],
+    ["created_at outside today", json({ items: [{ id: 1, user_id: 123, type: 2, quota: 1, created_at: dayStart - 1, request_id: "req-000001-aa" }], total: 1, page: 1, page_size: 100 })]
   ];
   for (const [name, page] of badPages) {
     await t.test(name, async () => {
       const { usage } = await runUsage([
         json({ id: 123, username: "alice", quota: 1_250_000, used_quota: 2_500_000 }),
-        new Response("<html>blocked</html>", {
-          headers: { "content-type": "text/html", "x-tengine-error": "denied by http_security_level_rule" }
-        }),
         page
       ], { now: dayNow });
       assert.equal(usage.balance, "$2.50");
@@ -151,23 +128,13 @@ test("incomplete and malformed log pages never fabricate a total", async t => {
   }
 });
 
-test("explicit zero from stat or an empty log page is a real zero", async () => {
-  const statZero = await runUsage([
+test("an empty log page is a real zero", async () => {
+  const { usage } = await runUsage([
     json({ id: 123, username: "alice", quota: 1_250_000, used_quota: 2_500_000 }),
-    json({ quota: 0 })
+    logPage([], 0)
   ], { now: dayNow });
-  assert.equal(statZero.usage.windows[2].display, "$0.00（2026-11-08，北京时间）");
-  assert.doesNotMatch(statZero.usage.windows[2].display, /不可用/);
-
-  const logZero = await runUsage([
-    json({ id: 123, username: "alice", quota: 1_250_000, used_quota: 2_500_000 }),
-    new Response("<html>blocked</html>", {
-      headers: { "content-type": "text/html", "x-tengine-error": "denied by http_security_level_rule" }
-    }),
-    json({ items: [], total: 0, page: 1, page_size: 100 })
-  ], { now: dayNow });
-  assert.equal(logZero.usage.windows[2].display, "$0.00（消费日志汇总）（2026-11-08，北京时间）");
-  assert.doesNotMatch(logZero.usage.windows[2].display, /不可用/);
+  assert.equal(usage.windows[2].display, "$0.00（消费日志汇总）（2026-11-08，北京时间）");
+  assert.doesNotMatch(usage.windows[2].display, /不可用/);
 });
 
 test("Beijing day boundary is UTC 16:00 and survives year and leap-day changes", () => {
@@ -196,7 +163,7 @@ test("formatUSD preserves one-quota precision and negative values", () => {
 test("negative quota from the user endpoint formats without becoming zero", async () => {
   const { usage } = await runUsage([
     json({ id: 123, username: "alice", quota: -1, used_quota: 0 }),
-    json({ quota: 0 })
+    logPage([], 0)
   ], { now: dayNow });
   assert.equal(usage.balance, "-$0.000002");
   assert.equal(usage.windows[1].balance, -0.000002);
@@ -232,7 +199,7 @@ test("usage failures preserve login status and never fabricate a zero balance", 
   assert.equal(usage.balance, undefined);
   assert.deepEqual(usage.windows, []);
   assert.equal(usage.signIn, "kept", "console-session failure must not expire independent model credentials");
-  assert.match(usage.error, /会话.*失效/);
+  assert.match(usage.error, /失效|重新/);
 });
 
 test("provider-level api-key usage forwards the injected fetch implementation", async () => {
@@ -247,9 +214,9 @@ test("provider-level api-key usage forwards the injected fetch implementation", 
   const auth = stored({
     mode: "api-key",
     userId: "",
-    session: "",
     username: "",
     key: "sk-test",
+    browserAccessToken: undefined,
     apiBase: "https://anyrouter.top/v1"
   });
   const usage = await hooks.auth.usage(async () => auth, {});

@@ -74,6 +74,6 @@ test("a background legacy check-in never replays saved password against a detect
   const h = await harness({ legacyUnauthorized: true });
   const auth = saveAccount({ mode: "password", site: "top", siteURL: origin, userId: "41", username: inputs.username, password: inputs.password, checkinEnabled: true, session: "session=synthetic-legacy" }, {}, now);
   const result = await h.hooks.auth.checkin(async () => auth);
-  assert.equal(result.outcome, "ineligible"); assert.match(result.message, /新版|浏览器/);
-  assert.deepEqual(h.requests, [["/api/user/self", "GET"], ["/api/status", "GET"]]);
+  assert.equal(result.outcome, "ineligible"); assert.match(result.message, /新版|浏览器|rc\.52/);
+  assert.deepEqual(h.requests, [], "old Cookie/password check-in must not touch the network");
 });

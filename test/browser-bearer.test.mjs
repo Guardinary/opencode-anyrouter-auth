@@ -68,7 +68,7 @@ test("fresh browser Bearer handoff binds to server UID, not browser refresh Cook
   assert.equal(account.browserAccessToken, token);
   assert.equal(accountCapabilities(account).checkin, false);
   assert.equal((await f.hooks.auth.checkin(f.getAuth)).outcome, "ineligible");
-  await assert.rejects(f.hooks.auth.calls(f.getAuth), /暂不支持/);
+  await assert.rejects(f.hooks.auth.calls(f.getAuth), /仅支持|无模型 Key/);
   const usage = await f.hooks.auth.usage(f.getAuth);
   assert.equal(usage.balance, "$1.00");
   assert.equal(usage.windows.length, 2);

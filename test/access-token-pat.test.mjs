@@ -109,16 +109,12 @@ test("malformed modern PAT, absent legacy UID and PAT used as a model key fail w
   assert.deepEqual(f.requests, []);
 });
 
-test("the official retired legacy token error directs the user to a modern PAT", async () => {
+test("a retired opaque legacy token is rejected locally with PAT migration guidance", async () => {
   let requests = 0;
-  const hooks = await createProvider({}, {}, { fetchImpl: async (_url, init) => {
-    requests++;
-    assert.equal(init.headers.get("authorization"), "synthetic-legacy");
-    assert.equal(init.headers.get("new-api-user"), "41");
-    return reply({ success: false, code: "ACCESS_TOKEN_LEGACY_RETIRED", message: "synthetic-legacy" }, 401);
-  } });
-  const result = await (await hooks.auth.methods[1].authorize({ accessToken: "synthetic-legacy", userId: "41" })).callback();
-  assert.equal(result.type, "failed"); assert.match(result.error, /PAT/);
-  assert.equal(result.error.includes("synthetic-legacy"), false);
-  assert.equal(requests, 1);
+  const hooks = await createProvider({}, {}, { fetchImpl: async () => { requests++; return reply({}); } });
+  const flow = await hooks.auth.methods[1].authorize({ accessToken: "synthetic-legacy", userId: "41" });
+  assert.equal(flow.type, "failed");
+  assert.match(flow.error, /旧版系统令牌|PAT/);
+  assert.equal(flow.error.includes("synthetic-legacy"), false);
+  assert.equal(requests, 0);
 });
