@@ -191,7 +191,7 @@ test("prepareCodexRequest normalizes input, fills Codex defaults and headers", a
   assert.equal(turnMetadata.thread_source, "user");
   assert.equal(typeof turnMetadata.turn_started_at_unix_ms, "number");
   assert.equal(after.reasoning, undefined, "compatibility must not invent unsupported reasoning settings");
-  assert.equal(after.stream, true);
+  assert.equal(Object.hasOwn(after, "stream"), false, "compatibility must not select a streaming mode when the caller omitted it");
   assert.equal(after.store, false);
   assert.equal(after.tool_choice, "auto");
   assert.equal(after.parallel_tool_calls, false);

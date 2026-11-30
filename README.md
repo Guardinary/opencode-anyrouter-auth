@@ -186,6 +186,8 @@ Magpie `auth.calls` 默认返回空列表，不发送请求。普通用户在 GU
 
 ## 开关、请求头和参数
 
+插件不替请求选择是否流式：Responses 等请求保留 `stream: true`、`stream: false` 或省略状态；Gemini 保留调用方选择的 `generateContent` 或 `streamGenerateContent`。Magpie 0.1.5219 的「高级 → 路由 → 流式输出」是[宿主仅对原生 API Key 供应商开放的设置](<https://github.com/yetone/magpie/blob/008b7200b728332a1aabf7b8e543ea48f0f2613e/internal/provider/stream_off.go>)，插件账号即使从「模型 API Key」入口连接也不会显示该开关。若必须用这个开关，可另加一个 Magpie 原生自定义供应商，用已有模型 Key 连接；它不含本插件的签到、额度及协议适配。
+
 | Provider 开关 | 默认 | 作用 |
 | --- | --- | --- |
 | `site-today-spend` | **关** | 仅为非 PAT 账号额外查询北京时间今日消耗 |

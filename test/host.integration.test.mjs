@@ -129,7 +129,15 @@ test("installed host RPC: modern password login, Bearer quota/check-in, key impo
   assert.equal(sent.at(-1).headers.cookie, undefined);
   assert.equal(sent.at(-1).headers["new-api-user"], undefined);
   assert.match(sent.at(-1).headers["user-agent"], /^codex_exec\//);
-  assert.equal(JSON.parse(sent.at(-1).body).prompt_cache_key, "synthetic-session");
+  const sentBody = JSON.parse(sent.at(-1).body);
+  assert.equal(sentBody.prompt_cache_key, "synthetic-session");
+  assert.equal(sentBody.stream, true);
+  const whole = await modelFetch(host, "fixture-responses", "@ai-sdk/openai", "https://anyrouter.top/v1/responses", { model: "fixture-responses", input: "hello", stream: false });
+  assert.equal(head(whole).status, 200);
+  assert.equal(JSON.parse(responseBody(whole.events)).output[0].content[0].text, "safe-result");
+  const afterWhole = fixture.requests.filter(req => req.path === "/v1/responses");
+  assert.equal(afterWhole.length - before, 2);
+  assert.equal(JSON.parse(afterWhole.at(-1).body).stream, false);
   assert.doesNotMatch(JSON.stringify(host.events.filter(event => event.event === "log")), /site-password|sk-synthetic-offline-model|session=s123/);
   t.diagnostic("Isolated host RPC: modern Bearer password login, consume-log quota, modern check-in and key-import guard verified.");
 }, { provider: { anyrouter: {} } }, { legacyPasswordLogin: true }));
