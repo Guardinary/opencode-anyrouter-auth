@@ -2,7 +2,9 @@
 
 本文件记录 `opencode-anyrouter-auth` 的版本变更。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [SemVer](https://semver.org/lang/zh-CN/)。
 
-## [Unreleased] — 2026-11-30（收紧到 rc.52：移除不可达旧运行时）
+## [Unreleased]
+
+## [0.2.7] — 2026-12-01（旧运行时清理与响应兼容）
 
 - 修复 [#1](<https://github.com/Guardinary/opencode-anyrouter-auth/issues/1>)：宿主遗漏 `Content-Encoding` 时仍能有界解压控制台 gzip 响应，避免把 WAF 响应解码失败误报为代理或网络问题。压缩体与解压后正文共用同一大小上限，限流和签到请求规则不变。
 - Codex 兼容不再默认注入 `stream: true`；由调用方决定是否流式，Magpie 的原生流式开关是否显示仍由宿主决定。
