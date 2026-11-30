@@ -34,7 +34,7 @@ magpie 负责账号文件、账号选择、路由／故障转移、并发上限�
 
 六种入口中前五种是 OAuth 形状的本站账号连接，原生模型 Key 是宿主 `api` 方法。密码／系统令牌返回 `method: auto` 和一次性 callback；GitHub、LinuxDO、浏览器交接返回 `method: code`，人工导入本站 `/api/user/self` 的 cURL／JSON。新版交接只读取该 GET 的短期 Bearer，身份由服务器核对，不导入浏览器 Cookie 或主动刷新。旧 Cookie／UID 交接仍独立兼容；两套凭据不混发。
 
-显式密码连接至多发送一次认证 POST。新版只有明确允许普通密码且不需要加密或 Turnstile 时才发送；MFA 转交浏览器，不重放。验证 AuthBundle 中的 UID 与官方 `self` 一致后，仅保存短期 Bearer，不保存密码或刷新 Cookie。登录会触发 AnyRouter 的登录奖励机制；回调不调用 `sign_in`，不把登录成功作为奖励到账证明。新版 PAT／浏览器 Bearer 共用只读控制台传输，不进入旧 Key 发现。
+显式密码连接至多发送一次认证 POST。新版只有明确允许普通密码且不需要加密或 Turnstile 时才发送；MFA 转交浏览器，不重放。验证 AuthBundle 中的 UID 与官方 `self` 一致后，仅保存短期 Bearer，不保存密码或刷新 Cookie。登录回调不调用签到接口，不把登录成功当作奖励到账证明。新版凭据不进入旧 Key 发现；新增未配置模型 Key 的新版账号按 UID 与凭据类型取独立的站点账号名，避免被 Magpie 与同 UID 的推理账号合并。
 
 模型 Key 与站点秘密分离：
 
@@ -60,9 +60,9 @@ usage／checkin 按站点 UID 串行执行。执行与 POST 前检查凭据快�
 
 ## 4. 签到与站点 HTTP
 
-新版 AnyRouter 正常登录即触发登录奖励，不要求重登，也不走 New API 独立签到。导入 Bearer、查询额度、同步日志和令牌过期都不触发登录、刷新或签到。旧版仍兼容 `self → sign_in`；只有 self 明确拒绝会话且用户已授权保存密码时才尝试旧版恢复。状态预检发现新版即停止，不提交密码；WAF、网络和限流也不触发恢复。
+登录不等于签到。新版 `auth.checkin` 对有效登录 JWT 先校验 `self` 的 UID，再读取 `/api/user/checkin`；仅在站点确认已开启且尚未签到时提交一次同路径 POST。PAT 不访问签到接口；没有刷新 Cookie、自动重登和跨路径 POST 回退。旧版仍兼容 `self → sign_in`；只有 self 明确拒绝会话且用户已授权保存密码时才尝试旧版恢复。状态预检发现新版即停止，不提交密码；WAF、网络和限流也不触发恢复。
 
-认证端点 `/api/user/login` 与 `/api/user/sign_in` 的 POST 均不重放；sign_in 仅发送站点 Cookie、New-Api-User、浏览器／XHR 头和空 JSON。Session 必须对该精确 URL 有效。
+登录与两个签到端点的 POST 均不重放。旧版 `sign_in` 仅发送站点 Cookie、New-Api-User、浏览器／XHR 头和空 JSON，Session 必须对精确 URL 有效。新版以站点确认的 `quota_awarded` 按 `quotaPerUnit` 换算，不把原始额度当美元。
 
 只读 GET 可对唯一的已知 40-hex arg1 做固定本地排列／XOR，并最多重试一次。**没有远端 JS 执行器**；未知挑战、人机验证与路径规则保留为明确失败，必要时人工浏览器处理。
 

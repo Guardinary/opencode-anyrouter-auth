@@ -13,7 +13,7 @@
 | 本站 Session 与 WAF Cookie | 官方 HTTPS 站点的账号／余额／签到请求，按精确 URL 作用域筛选 | 宿主账号 refresh 中的版本化 `sessionState` jar |
 | 本站密码 | 显式密码登录的单次认证 POST；仅用户授权的旧版会话被拒绝后可用于旧版签到恢复 | 只有旧版模式且明确授权才保存；新版密码登录不保留密码 |
 | 系统访问令牌（旧版） | 控制台接口的 `Authorization` 与 `New-Api-User` | 同一宿主账号记录 |
-| 新版 PAT／短期 Bearer | 仅官方 `GET /api/user/self`，以及同一操作验证 UID 后的有界消费日志（可选今日消耗；无模型 Key 时可选站外同步）；不带浏览器 Cookie、不跟随重定向 | 只在本人 UID 验证成功后写入宿主账号 `refresh`；不保存刷新 Cookie 或接管刷新。PAT 仅授予所需只读权限 |
+| 新版 PAT／短期 Bearer | 官方 `GET /api/user/self` 与同一操作验证 UID 后的有界消费日志。仅短期登录 JWT 可在宿主签到操作中额外访问 `GET/POST /api/user/checkin`；PAT 始终只读 | 仅在本人 UID 验证成功后写入宿主账号 `refresh`；不保存刷新 Cookie 或接管刷新 |
 | 模型 API Key | 官方 HTTPS origin 上允许的模型／模型列表／Key 账单接口 | 宿主原生 `key` 或 OAuth 记录的 `access` |
 | 浏览器客户端头 | 只限本站导入会话的账号请求 | 单独的 `siteHeaders` |
 | 自定义模型头 | 只限模型请求，不可覆盖受管认证、Cookie、Host、代理认证或长度字段 | 账号设置 |
@@ -60,7 +60,7 @@
 
 会话交接仅解析本站 `/api/user/self` 的 cURL／JSON，不执行命令、不读取 cURL 引用的文件。新版只提取 Bearer，由官方 self 验证身份；若填写 UID，必须匹配。旧版要求有效本站 Cookie 和正整数 UID；不导入 GitHub／LinuxDO 本身的 Cookie，Cookie 值不能含 CRLF。
 
-独立签到只保留旧版兼容，由宿主调度；授权保存密码不等于允许插件启动后台任务。新版 AnyRouter 正常登录即触发登录奖励，插件不尝试单独领取，亦不把登录成功或余额变化当作奖励到账证明。
+独立签到由宿主调度。新版只在同一操作中校验 UID、读取站点确认的签到状态后，才用临时登录 JWT 向同一官方路径发送一次 POST；不携带浏览器 Cookie、模型 Key 或 PAT，不回退重登。旧版密码保存授权不等于允许插件启动后台任务；登录成功和余额变动均不是签到结果。
 
 ## 响应、请求与隐私
 

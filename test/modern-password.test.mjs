@@ -41,9 +41,8 @@ test("explicit modern password login verifies AuthBundle identity without anothe
   assert.equal(account.browserAccessToken, token);
   assert.equal(account.sessionState, undefined);
   assert.doesNotMatch(result.refresh, /synthetic-password|never-persist/);
-  const checkin = await h.hooks.auth.checkin(async () => auth);
-  assert.equal(checkin.outcome, "ineligible");
-  assert.match(checkin.message, /正常登录即触发登录奖励.*无需额外签到/);
+  // Login only connects the account. A separate host check-in invocation
+  // exercises authentication and check-in in modern-checkin.test.mjs.
   assert.deepEqual(h.requests, [["/api/status", "GET"], ["/api/user/login", "POST"], ["/api/user/self", "GET"]]);
 });
 

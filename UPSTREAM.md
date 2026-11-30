@@ -16,7 +16,8 @@
 | --- | --- |
 | [magpie-anyrouter-balance](<https://github.com/Bitwise-One/magpie-anyrouter-balance>)，本地 HEAD `063ef1b` | AnyRouter 的 Cookie／已知挑战数学算法、余额／日志／签到行为参考。没有将无许可声明的仓库整体当作 MIT 源码复制。 |
 | [AgentRouter](<https://github.com/ZhaoJun233/agentrouter-magpie-plugin>) | Magpie hooks、保护实现和登录／奖励差异的参考。两个魔改站点不是机械域名替换关系。 |
-| [New API](<https://github.com/QuantumNous/new-api>) | 路由、New-Api-User、已有 Key、登录与 sign_in 的产品背景；部署魔改后的行为须另行验证。 |
+| [roiding 0.1.1 的签到](<https://github.com/roiding/opencode-anyrouter-auth/blob/4f76e7d03820d93bd484488bbd54ece2ad8fafe3/lib/site-client.mjs#L533-L568>) | 旧版独立 `sign_in` 的 Cookie 流程；不执行上游的远端挑战脚本。 |
+| [New API rc.52 签到路由](<https://github.com/QuantumNous/new-api/blob/v1.0.0-rc.52/router/api-router.go#L144-L146>)、[响应契约](<https://github.com/QuantumNous/new-api/blob/v1.0.0-rc.52/controller/checkin.go>) | 新版控制台独立 `GET/POST /checkin`、签到状态和原始额度奖励；不把这套接口当作旧版 `/sign_in` 或登录结果。 |
 | [pi-anyrouter](<https://github.com/xifan2333/pi-anyrouter>)、[pi-cc-shim](<https://github.com/wylu1037/pi-cc-shim>) | 客户端形态、Claude／Codex 请求指纹的历史参考，不保证站点永远接受这些字段。 |
 | [anyrouter-cpa-plugin](<https://github.com/qizhuxu/anyrouter-cpa-plugin>)、[magpie-api-checkin](<https://github.com/awsl404/magpie-api-checkin>)、[magpie-anyrouter-compat](<https://github.com/JinPen-G/magpie-anyrouter-compat>) | 历史行为研究与兼容思路，不把这些项目的功能未经验证地照搬。 |
 | [all-api-hub](<https://github.com/qixing-jk/all-api-hub>) | 只读行为参考；AGPL 源码不作为本 MIT 包的复制来源。 |

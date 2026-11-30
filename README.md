@@ -42,8 +42,8 @@ magpie quota anyrouter --json
 
 | 入口 | 宿主类型 | 站点凭据 | 余额／今日消耗 | 签到能力 |
 | --- | --- | --- | --- | --- |
-| AnyRouter 账号密码 | `oauth` | 本站用户名与密码，登录后取得新版短期 Bearer 或旧版 Session | 余额／累计；今日消耗需单独开启 | 新版是登录奖励，不另签到；旧版保留独立签到兼容 |
-| GitHub 浏览器交接 | `oauth` | 浏览器登录 AnyRouter 后导入本站 `self` 请求 | 余额／累计；今日消耗需单独开启 | 仅兼容旧 Cookie 签到 |
+| AnyRouter 账号密码 | `oauth` | 本站用户名与密码，登录后取得新版短期 Bearer 或旧版 Session | 余额／累计；今日消耗需单独开启 | 有效登录 JWT 或旧版 Cookie 可签到 |
+| GitHub 浏览器交接 | `oauth` | 浏览器登录 AnyRouter 后导入本站 `self` 请求 | 余额／累计；今日消耗需单独开启 | 有效登录 JWT 或旧版 Cookie 可签到 |
 | LinuxDO 浏览器交接 | `oauth` | 同上，不回放被页面消费的 OAuth code | 同上 | 同上 |
 | 浏览器会话 | `oauth` | 本站 `/api/user/self` 的 cURL／JSON 导出 | 同上 | 同上 |
 | 个人访问令牌（PAT）／旧版系统令牌 | `oauth` | `nap_` PAT 或旧版令牌＋正整数 UID | 余额／累计；PAT 默认查询今日消耗，旧令牌需手动开启 | 不支持 |
@@ -57,7 +57,8 @@ magpie quota anyrouter --json
 - 新版 PAT 或短期 Bearer 不读取模型 Key：填完整 Key 才启用推理，两个字段都留空可作为余额专用账号；只填 ID 不够。
 - 旧版登录留空 Key、只填正整数 ID 时，只读对应记录；目标不存在、停用、过期、耗尽、掩码或身份不符时失败。两个字段都留空，旧版只在完整列表中存在唯一可用记录时选用；否则保留余额能力，不创建 Key。
 - 裸 Key 的站点返回值会规范成 `sk-…`；含空白、掩码、控制字符或非 ASCII 的模型 Key 不被当作可用凭据。
-- 余额专用账号的账号模型列表为空；推理本地返回 HTTP 400 `anyrouter_missing_api_key`，不发送占位符。
+- 只配置 PAT 或站点会话而没填模型 Key 时，账号不能测试模型或对话。Magpie 可能仍显示以前勾选的模型，并以「使用自有接口」禁用测试。可在 Magpie **添加账号 → 模型 API Key（仅推理）**，填入已有的完整模型 Key；也可在控制台登录表单另填完整模型 Key。不要把 PAT 或 Key ID 当作模型 Key。
+- 若同时需要只读查询或站点签到，请用「添加账号」连接，避免把现有推理账号重连成无 Key 的账号。新增的新版无 Key 账号与同 UID 的推理账号分开保存；已有账号不自动迁移或补写 Key。
 
 ### 个人访问令牌（PAT）
 
@@ -85,11 +86,12 @@ magpie quota anyrouter --json
 
 **导出等同于登录凭据，不要发到聊天、Issue、公开日志或仓库。**
 
-## 签到为何与登录有关
+## 每日签到
 
-新版 AnyRouter **正常登录即触发登录奖励**，不需要登出重登，也没有额外签到步骤。它不是 New API 的独立 `/api/user/checkin`，因此 `checkin_enabled: false` 不代表登录奖励取消。只读导入、额度刷新和站外同步都不会触发登录；插件不代领，也不推断奖励到账。
+**登录不等于签到。** 在 Magpie 的「设置 → 额度」开启签到后，宿主调用 `auth.checkin`；登录、查余额和同步不会代签到，也不会根据余额变化推断奖励到账。
 
-以下是**旧版会话的兼容流程**（仅宿主调用 `auth.checkin` 时执行，不另建调度器）：
+- **新版控制台**：需要尚未过期的浏览器登录 JWT（通过成功的 `self` 请求交接，或由显式密码登录取得）。先核对 `/api/user/self`，再读 `/api/user/checkin`，只有站点确认开放且尚未签到时，才向同路径提交一次签到。已签到不再提交；PAT 和模型 Key 都不能签到。令牌过期或需要验证码时，请在网站处理，并更新浏览器会话；插件不自动续登或刷新。
+- **旧版会话**仍使用 [roiding 上游的独立 `sign_in` 接口](<https://github.com/roiding/opencode-anyrouter-auth/tree/4f76e7d03820d93bd484488bbd54ece2ad8fafe3#每日签到>)，只在宿主请求签到时执行，不另建调度器：
 
 ```text
 会话有效：GET /api/user/self → 一次 POST /api/user/sign_in

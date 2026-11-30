@@ -85,6 +85,13 @@ export async function openOfflineFixture(bun) {
         }
         return send({ success: true, data: profile }, 200, headers);
       }
+      if (url.pathname === "/api/user/checkin") {
+        if (!state.modernPasswordLogin || req.headers.authorization !== `Bearer ${state.browserBearer}` || req.headers.cookie || req.headers["new-api-user"]) {
+          return send({ success: false, code: "AUTH_UNAUTHORIZED" }, 401);
+        }
+        if (req.method === "GET") return send({ success: true, data: { enabled: true, stats: { checked_in_today: false } } });
+        if (req.method === "POST") return send({ success: true, data: { quota_awarded: 250000, checkin_date: "2026-11-30" } });
+      }
       if (url.pathname === "/api/user/sign_in" && req.method === "POST") {
         if (!authorized) return send({ success: false, message: "未登录" }, 401);
         return send({ success: true, message: "签到成功", data: { reward: 5 } });

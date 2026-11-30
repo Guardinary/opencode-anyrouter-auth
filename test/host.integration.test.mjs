@@ -220,6 +220,14 @@ test("installed host RPC: login prompts, jar persistence, rotation/check-in, mis
   assert.deepEqual(patBalanceOnly.windows.map(w => w.name), ["累计消耗", "余额"]);
   assert.deepEqual(fixture.requests.slice(beforePatOptOut).filter(r => r.path.startsWith("/api/")).map(r => r.path), ["/api/user/self"]);
   assert.equal((await storedAuth(fixture))[patDone.result.account].access, apiKey);
+  const balanceStart = await rpc("authorize", { provider: "anyrouter", method: 4, inputs: { accessToken: fixture.state.browserBearer }, proxy: "direct" });
+  const balanceDone = await rpc("callback", { session: balanceStart.result.session });
+  assert.equal(balanceDone.result.ok, true, balanceDone.result.error);
+  assert.notEqual(balanceDone.result.account, patDone.result.account, "Adding a balance-only PAT must not replace the model account");
+  const splitRecords = await storedAuth(fixture);
+  assert.equal(readAccount(splitRecords[balanceDone.result.account]).hasModelKey, false);
+  assert.equal(readAccount(splitRecords[patDone.result.account]).hasModelKey, true);
+  assert.ok((await providerRow(host)).models.some(model => model.npm === "@ai-sdk/openai"));
   fixture.state.modernPasswordLogin = true;
   const beforeModernPassword = fixture.requests.length;
   const modernPasswordStart = await rpc("authorize", { provider: "anyrouter", method: 0, inputs: { ...answers, savePassword: "yes", modelKey: apiKey }, proxy: "direct" });
@@ -230,6 +238,14 @@ test("installed host RPC: login prompts, jar persistence, rotation/check-in, mis
   assert.doesNotMatch(freshRecord.refresh, /site-password|never-persist/);
   const modernLoginRequests = fixture.requests.slice(beforeModernPassword).filter(req => req.path.startsWith("/api/user/"));
   assert.deepEqual(modernLoginRequests.map(req => `${req.method} ${req.path}`), ["POST /api/user/login", "GET /api/user/self"]);
+  const beforeModernCheckin = fixture.requests.length;
+  const checkedModern = await rpc("checkin", { provider: "anyrouter", account: modernPasswordDone.result.account, proxy: "direct" });
+  assert.equal(checkedModern.result.outcome, "claimed");
+  assert.equal(checkedModern.result.credit, 0.5);
+  const checkinTraffic = () => fixture.requests.slice(beforeModernCheckin).filter(req => req.path.startsWith("/api/user/"));
+  assert.deepEqual(checkinTraffic().map(req => `${req.method} ${req.path}`), ["GET /api/user/self", "GET /api/user/checkin", "POST /api/user/checkin"]);
+  assert.equal((await rpc("checkin", { provider: "anyrouter", account: modernPasswordDone.result.account, proxy: "direct" })).result.outcome, "done");
+  assert.equal(checkinTraffic().length, 3);
   t.diagnostic("Isolated host RPC: legacy and modern password login, PAT and browser quota, and external-only log normalization verified.");
 }, { provider: { anyrouter: { externalUsageKeyIds: [8] } } }));
 
@@ -441,6 +457,15 @@ test("isolated real Magpie CLI: verified Bun fence, plugin add/list, native-key 
     assert.equal(row.plan, "API Key（仅推理）");
     assert.equal(row.windows.find(window => window.name === "累计消耗").display, "$12.34");
     assert.equal(fixture.requests.some(req => req.path === "/v1/dashboard/billing/usage"), true);
+
+    const beforeModelTest = fixture.requests.length;
+    const tested = await cli(["provider", "test", "anyrouter", "gpt-6.1-sol"]);
+    assert.match(tested.stdout, /responses.*gpt-6\.1-sol/);
+    const modelRequests = fixture.requests.slice(beforeModelTest).filter(req => req.method === "POST");
+    assert.equal(modelRequests.length, 1);
+    assert.equal(modelRequests[0].path, "/v1/responses");
+    assert.equal(modelRequests[0].headers.authorization, `Bearer ${fakeKey}`);
+    assert.equal(modelRequests[0].headers.cookie, undefined);
 
     fixture.state.selfRotation = true;
     await writeFile(fixture.authPath, JSON.stringify({ anyrouter: saveAccount({ mode: "session", site: "top", siteURL: "https://anyrouter.top", apiBase: "https://anyrouter.top/v1",
