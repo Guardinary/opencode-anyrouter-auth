@@ -72,7 +72,7 @@ export async function openOfflineFixture(bun) {
       }
       if (url.pathname === "/api/user/self") {
         if (state.browserBearer) {
-          if (req.headers.authorization !== `Bearer ${state.browserBearer}` || req.headers.cookie || req.headers["new-api-user"]) {
+          if (![state.browserBearer, state.usagePat].filter(Boolean).some(token => req.headers.authorization === `Bearer ${token}`) || req.headers.cookie || req.headers["new-api-user"]) {
             return send({ success: false, code: "AUTH_UNAUTHORIZED", message: "Unauthorized, invalid access token" }, 401);
           }
           return send({ success: true, data: profile }, 200, { "set-cookie": "synthetic_refresh=not-for-plugin; Path=/; HttpOnly" });
@@ -101,7 +101,7 @@ export async function openOfflineFixture(bun) {
         return res.end("<html>security level rule</html>");
       }
       if (url.pathname === "/api/log/self") {
-        const modern = state.browserBearer && req.headers.authorization === `Bearer ${state.browserBearer}` && !req.headers.cookie && !req.headers["new-api-user"];
+        const modern = [state.browserBearer, state.usagePat].filter(Boolean).some(token => req.headers.authorization === `Bearer ${token}`) && !req.headers.cookie && !req.headers["new-api-user"];
         if (!authorized && !modern) return send({ success: false, message: "未登录" }, 401);
         if (modern && (req.method !== "GET" || url.searchParams.get("type") !== "2")) return send({ success: false, message: "Invalid fixture query" }, 400);
         if (Array.isArray(state.logs)) {
@@ -112,6 +112,12 @@ export async function openOfflineFixture(bun) {
         return send({ success: true, data: { items: [{ id: 1, type: 2, user_id: 123, quota: 1000000, created_at: Number(url.searchParams.get("end_timestamp")) }], total: 1 } });
       }
       if (url.pathname.startsWith("/api/token/")) {
+        if (state.revealModelKey && state.browserBearer && req.headers.authorization === `Bearer ${state.browserBearer}` && !req.headers.cookie && !req.headers["new-api-user"]) {
+          if (req.method === "GET" && url.pathname === "/api/token/" && url.search === "?p=1&page_size=100") {
+            return send({ success: true, data: { page: 1, page_size: 100, total: 1, items: [{ id: 91, user_id: 123, status: 1, expired_time: -1, unlimited_quota: true, key: "abcd******wxyz" }] } });
+          }
+          if (req.method === "POST" && url.pathname === "/api/token/91/key") return send({ success: true, data: { key: apiKey.slice(3) } });
+        }
         if (!authorized) return send({ success: false, message: "未登录" }, 401);
         const selected = /^\/api\/token\/(\d+)$/.exec(url.pathname);
         return selected ? send({ success: true, data: state.tokens.find(item => String(item.id) === selected[1]) ?? {} }) :

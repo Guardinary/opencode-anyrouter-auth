@@ -13,7 +13,7 @@
 | 本站 Session 与 WAF Cookie | 官方 HTTPS 站点的账号／余额／签到请求，按精确 URL 作用域筛选 | 宿主账号 refresh 中的版本化 `sessionState` jar |
 | 本站密码 | 显式密码登录的单次认证 POST；仅用户授权的旧版会话被拒绝后可用于旧版签到恢复 | 只有旧版模式且明确授权才保存；新版密码登录不保留密码 |
 | 系统访问令牌（旧版） | 控制台接口的 `Authorization` 与 `New-Api-User` | 同一宿主账号记录 |
-| 新版 PAT／短期 Bearer | 官方 `GET /api/user/self` 与同一操作验证 UID 后的有界消费日志。仅短期登录 JWT 可在宿主签到操作中额外访问 `GET/POST /api/user/checkin`；PAT 始终只读 | 仅在本人 UID 验证成功后写入宿主账号 `refresh`；不保存刷新 Cookie 或接管刷新 |
+| 新版 PAT／短期 Bearer | 官方 `GET /api/user/self` 与同一操作验证 UID 后的有界消费日志。仅短期登录 JWT 可在宿主签到操作中额外访问 `GET/POST /api/user/checkin`；绑定用量的 PAT 不调用签到或 Key 接口。单独的 PAT 导入只有明确选择时才读取本人一个已有完整 Key，不创建／修改／轮换 | 仅在本人 UID 验证成功后写入宿主账号 `refresh`；不保存刷新 Cookie 或接管刷新 |
 | 模型 API Key | 官方 HTTPS origin 上允许的模型／模型列表／Key 账单接口 | 宿主原生 `key` 或 OAuth 记录的 `access` |
 | 浏览器客户端头 | 只限本站导入会话的账号请求 | 单独的 `siteHeaders` |
 | 自定义模型头 | 只限模型请求，不可覆盖受管认证、Cookie、Host、代理认证或长度字段 | 账号设置 |
@@ -56,7 +56,7 @@
 
 **不执行远端 HTML/JavaScript**：没有 VM、eval、Function 或 worker 求解器。只从有界文本提取唯一已知的 40-hex `arg1`，以本地固定排列／XOR 计算挑战 Cookie。
 
-只读 GET 最多做一次已知挑战重试。密码认证 POST 和签到 POST 都是单次发送，未知挑战、Turnstile、人机验证、403 路径规则不会被重放或无限尝试。
+只读 GET 最多做一次已知挑战重试。密码认证、签到和读取单把完整 Key 的 POST 都是单次发送。读取完整 Key 仅在用户显式授权 PAT 导入、同一操作验证 UID 和目标元数据后进行；不跟随重定向，不输出完整 Key 到日志。
 
 会话交接仅解析本站 `/api/user/self` 的 cURL／JSON，不执行命令、不读取 cURL 引用的文件。新版只提取 Bearer，由官方 self 验证身份；若填写 UID，必须匹配。旧版要求有效本站 Cookie 和正整数 UID；不导入 GitHub／LinuxDO 本身的 Cookie，Cookie 值不能含 CRLF。
 

@@ -49,7 +49,7 @@ test("installed host RPC: login prompts, jar persistence, rotation/check-in, mis
   assert.equal(preview.models.find(model => model.id === "gpt-6.1-sol").image, true);
   await assert.rejects(rpc("apiKey", { provider: "anyrouter", method: 0, key: "", inputs: {} }), /not an API key method/);
 
-  const answers = { username: "alice", password: "site-password", savePassword: "no", modelKey: "", keyId: "", headers: "" };
+  const answers = { username: "alice", password: "site-password", savePassword: "no", modelKey: "", keyId: "", usagePat: "", headers: "" };
   const asked = [], filled = {};
   for (;;) {
     const { result } = await rpc("prompt", { provider: "anyrouter", method: 0, inputs: filled });
@@ -59,7 +59,7 @@ test("installed host RPC: login prompts, jar persistence, rotation/check-in, mis
     if (result.prompt.key === "savePassword") assert.deepEqual(result.prompt.options.map(item => item.value), ["no", "yes"]);
     filled[result.prompt.key] = answers[result.prompt.key];
   }
-  assert.deepEqual(asked, ["username:text", "password:password", "savePassword:select", "modelKey:password", "keyId:text", "headers:text"]);
+  assert.deepEqual(asked, ["username:text", "password:password", "savePassword:select", "modelKey:password", "keyId:text", "usagePat:password", "headers:text"]);
   const passwordStart = await rpc("authorize", { provider: "anyrouter", method: 0, inputs: answers, proxy: "direct" });
   assert.equal(passwordStart.result.ok, true);
   assert.equal(passwordStart.result.method, "auto");
@@ -198,15 +198,23 @@ test("installed host RPC: login prompts, jar persistence, rotation/check-in, mis
   assert.equal(readAccount(modernRecord).sessionState, undefined);
   assert.doesNotMatch(modernRecord.refresh, /never-import|not-for-plugin/);
   fixture.state.browserBearer = `nap_${"SyntheticHostFixture".padEnd(43, "x")}`;
-  const patInputs = { accessToken: fixture.state.browserBearer, modelKey: apiKey };
+  const patInputs = { accessToken: fixture.state.browserBearer, importModelKey: "yes" };
+  fixture.state.revealModelKey = true;
   const patPrompt = (await rpc("prompt", { provider: "anyrouter", method: 4, inputs: { accessToken: fixture.state.browserBearer } })).result.prompt;
-  assert.equal(patPrompt.key, "userId");
-  const patStart = await rpc("authorize", { provider: "anyrouter", method: 4, inputs: { ...patInputs, userId: "" }, proxy: "direct" });
+  assert.equal(patPrompt.key, "importModelKey");
+  assert.deepEqual(patPrompt.options.map(option => option.value), ["no", "yes"]);
+  const patSelection = (await rpc("prompt", { provider: "anyrouter", method: 4, inputs: { accessToken: fixture.state.browserBearer, importModelKey: "yes" } })).result.prompt;
+  assert.equal(patSelection.key, "keyId", "A scoped PAT does not require an extra UID or a manually copied full Key");
+  const beforePatImport = fixture.requests.length;
+  const patStart = await rpc("authorize", { provider: "anyrouter", method: 4, inputs: patInputs, proxy: "direct" });
   assert.equal(patStart.result.ok, true, patStart.result.error);
   assert.equal(patStart.result.method, "auto");
   const patDone = await rpc("callback", { session: patStart.result.session });
   assert.equal(patDone.result.ok, true, patDone.result.error);
   assert.equal(patDone.result.account, sessionDone.result.account);
+  assert.deepEqual(fixture.requests.slice(beforePatImport).filter(r => r.path.startsWith("/api/")).map(r => `${r.method} ${r.path}`),
+    ["GET /api/user/self", "GET /api/token/", "POST /api/token/91/key"]);
+  assert.equal(readAccount((await storedAuth(fixture))[patDone.result.account]).keyId, "91");
   await rpc("setProviderOptions", { options: { anyrouter: {} } });
   const beforePatQuota = fixture.requests.length;
   const patQuota = (await rpc("usage", { provider: "anyrouter", account: patDone.result.account, proxy: "direct" })).result;
@@ -228,16 +236,26 @@ test("installed host RPC: login prompts, jar persistence, rotation/check-in, mis
   assert.equal(readAccount(splitRecords[balanceDone.result.account]).hasModelKey, false);
   assert.equal(readAccount(splitRecords[patDone.result.account]).hasModelKey, true);
   assert.ok((await providerRow(host)).models.some(model => model.npm === "@ai-sdk/openai"));
+  fixture.state.usagePat = fixture.state.browserBearer;
   fixture.state.modernPasswordLogin = true;
   const beforeModernPassword = fixture.requests.length;
-  const modernPasswordStart = await rpc("authorize", { provider: "anyrouter", method: 0, inputs: { ...answers, savePassword: "yes", modelKey: apiKey }, proxy: "direct" });
+  const modernPasswordStart = await rpc("authorize", { provider: "anyrouter", method: 0, inputs: { ...answers, savePassword: "yes", modelKey: apiKey, usagePat: fixture.state.usagePat }, proxy: "direct" });
   const modernPasswordDone = await rpc("callback", { session: modernPasswordStart.result.session });
   assert.equal(modernPasswordDone.result.ok, true, modernPasswordDone.result.error);
   const freshRecord = (await storedAuth(fixture))[modernPasswordDone.result.account];
   assert.equal(readAccount(freshRecord).browserAccessToken, fixture.state.browserBearer);
   assert.doesNotMatch(freshRecord.refresh, /site-password|never-persist/);
   const modernLoginRequests = fixture.requests.slice(beforeModernPassword).filter(req => req.path.startsWith("/api/user/"));
-  assert.deepEqual(modernLoginRequests.map(req => `${req.method} ${req.path}`), ["POST /api/user/login", "GET /api/user/self"]);
+  assert.deepEqual(modernLoginRequests.map(req => `${req.method} ${req.path}`), ["POST /api/user/login", "GET /api/user/self", "GET /api/user/self"]);
+  assert.equal(modernLoginRequests[1].headers.authorization, `Bearer ${fixture.state.browserBearer}`);
+  assert.equal(modernLoginRequests[2].headers.authorization, `Bearer ${fixture.state.usagePat}`);
+  assert.equal(readAccount(freshRecord).usagePat, fixture.state.usagePat);
+  const beforeBoundUsage = fixture.requests.length;
+  const boundQuota = (await rpc("usage", { provider: "anyrouter", account: modernPasswordDone.result.account, proxy: "direct" })).result;
+  assert.equal(boundQuota.balance, "$24.691356");
+  const boundReads = fixture.requests.slice(beforeBoundUsage).filter(req => req.path.startsWith("/api/"));
+  assert.deepEqual(boundReads.map(req => req.path), ["/api/user/self"]);
+  assert.equal(boundReads[0].headers.authorization, `Bearer ${fixture.state.usagePat}`);
   const beforeModernCheckin = fixture.requests.length;
   const checkedModern = await rpc("checkin", { provider: "anyrouter", account: modernPasswordDone.result.account, proxy: "direct" });
   assert.equal(checkedModern.result.outcome, "claimed");

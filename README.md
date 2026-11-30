@@ -45,8 +45,8 @@ magpie quota anyrouter --json
 | AnyRouter 账号密码 | `oauth` | 本站用户名与密码，登录后取得新版短期 Bearer 或旧版 Session | 余额／累计；今日消耗需单独开启 | 有效登录 JWT 或旧版 Cookie 可签到 |
 | GitHub 浏览器交接 | `oauth` | 浏览器登录 AnyRouter 后导入本站 `self` 请求 | 余额／累计；今日消耗需单独开启 | 有效登录 JWT 或旧版 Cookie 可签到 |
 | LinuxDO 浏览器交接 | `oauth` | 同上，不回放被页面消费的 OAuth code | 同上 | 同上 |
-| 浏览器会话 | `oauth` | 本站 `/api/user/self` 的 cURL／JSON 导出 | 同上 | 同上 |
-| 个人访问令牌（PAT）／旧版系统令牌 | `oauth` | `nap_` PAT 或旧版令牌＋正整数 UID | 余额／累计；PAT 默认查询今日消耗，旧令牌需手动开启 | 不支持 |
+| 在 AnyRouter 官网登录（推荐） | `oauth` | 本站 `/api/user/self` 的 cURL／JSON 导出；可选绑定用量 PAT | 同上；绑定 PAT 后默认查询今日消耗 | 有效登录 JWT 或旧版 Cookie 可签到 |
+| 仅用 PAT 连接／旧版系统令牌 | `oauth` | `nap_` PAT（可选导入已有模型 Key）或旧版令牌＋正整数 UID | 余额／累计；PAT 默认查询今日消耗，旧令牌需手动开启 | 不支持 |
 | 模型 API Key | `api` | 已有模型 Key | 仅累计消费接口可用时显示累计消耗 | 不支持 |
 
 ### 已有模型 Key 与 ID
@@ -54,7 +54,7 @@ magpie quota anyrouter --json
 前五个入口都提供可选的 **已有模型 API Key** 和 **已有 Key ID**：
 
 - 直接填写完整 Key 时使用该 Key，不通过 ID 再查询或推断它的归属；保存不代表推理已验证。
-- 新版 PAT 或短期 Bearer 不读取模型 Key：填完整 Key 才启用推理，两个字段都留空可作为余额专用账号；只填 ID 不够。
+- 新版「仅用 PAT 连接」可显式选择导入已有模型 Key。可用 Key 唯一时只需粘贴 PAT；有多把时按提示填目标 Key ID。普通浏览器会话和绑定用量的 PAT 不读取完整模型 Key，可另填已有完整 Key 来启用推理。
 - 旧版登录留空 Key、只填正整数 ID 时，只读对应记录；目标不存在、停用、过期、耗尽、掩码或身份不符时失败。两个字段都留空，旧版只在完整列表中存在唯一可用记录时选用；否则保留余额能力，不创建 Key。
 - 裸 Key 的站点返回值会规范成 `sk-…`；含空白、掩码、控制字符或非 ASCII 的模型 Key 不被当作可用凭据。
 - 只配置 PAT 或站点会话而没填模型 Key 时，账号不能测试模型或对话。Magpie 可能仍显示以前勾选的模型，并以「使用自有接口」禁用测试。可在 Magpie **添加账号 → 模型 API Key（仅推理）**，填入已有的完整模型 Key；也可在控制台登录表单另填完整模型 Key。不要把 PAT 或 Key ID 当作模型 Key。
@@ -64,7 +64,9 @@ magpie quota anyrouter --json
 
 在 AnyRouter 控制台手动创建专用 PAT，设定过期时间。按 [New API 官方契约](<https://github.com/QuantumNous/new-api/blob/main/docs/authentication.md>)，`profile:read` 用于余额和累计消耗，`usage:read` 用于默认开启的今日消耗和手动开启的站外同步。只想查余额和累计消耗时，可只授予 `profile:read`，并关闭「查询站点今日消耗（PAT 账号）」。不需要 `api_key:read` 或全权限。
 
-在 Magpie 选择「个人访问令牌（PAT）／旧版系统令牌」，填入 `nap_` 开头的 PAT。新版 PAT 可留空用户 ID；插件从本站 `self` 获取并验证 UID，填写 UID 时必须一致。旧版系统令牌仍须填写正整数 UID。PAT 不用于推理、签到或读取模型密钥；需要推理时请另填完整模型 Key，不用 PAT 或仅填 Key ID 代替。插件不创建、删除或轮换令牌。
+在 Magpie 选择「仅用 PAT 连接」，粘贴 `nap_` 开头的 PAT，不用填写 UID。只查额度时，不选导入 Key；想连模型时选「导入已有模型 Key」，PAT 需额外具有 `api_key:read`（列表／详情）和 `api_key:reveal`（读取完整 Key），不需要 `api_key:write`。只有一把可用 Key 时自动导入；有多把时返回候选 ID，请重开表单选填目标 ID。显式导入失败会提示原因，不会悄悄保存成余额账号。插件不创建、删除、轮换或批量导出 Key，模型请求只使用导入后的独立模型 Key。
+
+官网浏览器登录或密码登录也可填写「绑定 PAT」，不必先建一个 PAT 账号。会话和 PAT 各经 `self` 验证，UID 必须一致。绑定的 PAT 优先用于余额、今日消耗及允许的站外同步；PAT 被拒绝时不自动切回登录会话。签到继续用登录会话，模型继续用独立 Key。已有站点账号通过重新连接时填写、更换或清除绑定；Magpie 当前插件入口没有保存后原地编辑凭据的表单。若现在只有「模型 API Key」账号，可以另添加只读 PAT 账号，或用「仅用 PAT 连接」导入同一把 Key；不自动猜测两个账号的归属。旧版系统令牌继续要求 UID。
 
 ### 账号密码
 
@@ -80,7 +82,7 @@ magpie quota anyrouter --json
 {"authorization":"Bearer VALUE_FROM_SELF_REQUEST","userId":"123"}
 ```
 
-- 新版只导入短期 Bearer，用服务端响应核对 UID，**不导入浏览器 Cookie、不自动刷新**。如果 JWT 带有效的 `exp`，到期后停止额度请求和缓存复用；过期或被拒绝时，从浏览器新复制一次成功的 `self` 请求。旧格式 `{cookie,userId}` 仍可用于接受旧会话的后端，但旧 Cookie 不能转换成新版 Bearer。
+- 新版只导入短期 Bearer，由服务端核对 UID，**不导入浏览器 Cookie、不自动刷新**。到期后停止以该 JWT 查询或签到；若已绑定 PAT，读额度不受 JWT 到期影响。需要更新签到会话时，从浏览器重新复制成功的 `self` 请求。旧格式 `{cookie,userId}` 仍可用于接受旧会话的后端，但旧 Cookie 不能转换成新版 Bearer。
 - 新版支持余额、累计消耗、可选的今日消耗与[无模型 Key 账号的站外同步](<#站外用量同步显式开启>)，不使用旧 Key 发现接口。需要推理时，在授权表单另填已有完整模型 Key；只填 Key ID 不够。若只需要推理，可使用独立的「模型 API Key」入口。
 - 插件只解析文本，不执行 cURL、shell 命令或远程脚本；站点凭据和浏览器客户端头不进入模型请求。
 

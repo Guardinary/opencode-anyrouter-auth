@@ -79,11 +79,11 @@ test("six login methods: five oauth site sign-ins and one native API key", async
   assert.deepEqual(api.prompts.map(prompt => prompt.key), ["email", "headers"]);
 
   const [password, , , , token] = hooks.auth.methods;
-  assert.deepEqual(password.prompts.map(prompt => prompt.key), ["username", "password", "savePassword", "modelKey", "keyId", "headers"]);
+  assert.deepEqual(password.prompts.map(prompt => prompt.key), ["username", "password", "savePassword", "modelKey", "keyId", "usagePat", "headers"]);
   assert.equal(password.prompts.find(prompt => prompt.key === "password").type, "password");
   assert.equal(password.prompts.find(prompt => prompt.key === "savePassword").type, "select");
   assert.deepEqual(password.prompts.find(prompt => prompt.key === "savePassword").options.map(option => option.value), ["no", "yes"]);
-  assert.deepEqual(token.prompts.map(prompt => prompt.key), ["accessToken", "userId", "modelKey", "keyId", "headers"]);
+  assert.deepEqual(token.prompts.map(prompt => prompt.key), ["accessToken", "userId", "importModelKey", "modelKey", "keyId", "headers"]);
   assert.equal(token.prompts.find(prompt => prompt.key === "accessToken").type, "password");
   assert.equal(token.prompts.find(prompt => prompt.key === "userId").validate("0"), "请输入纯数字用户 ID。");
   assert.equal(token.prompts.find(prompt => prompt.key === "userId").validate("123"), undefined);
@@ -111,7 +111,7 @@ test("password and access-token hand off with method 'auto'; GitHub/LinuxDO/sess
   for (const index of [1, 2, 3]) {
     const flow = await hooks.auth.methods[index].authorize({});
     assert.equal(flow.method, "code", `method ${index} finishes through the pasted handoff`);
-    assert.equal(flow.url, "https://anyrouter.top/login");
+    assert.equal(flow.url, "https://anyrouter.top/sign-in");
     assert.equal(typeof flow.callback, "function");
     assert.match(flow.instructions, /api\/user\/self/, `method ${index} asks for the session cURL`);
   }
@@ -271,7 +271,7 @@ test("GitHub, LinuxDO and browser-session handoffs import a session instead of r
       ]);
       const hooks = await createProvider({}, {}, { fetchImpl: h.fetchImpl });
       const flow = await hooks.auth.methods[index].authorize({});
-      assert.equal(flow.url, "https://anyrouter.top/login");
+      assert.equal(flow.url, "https://anyrouter.top/sign-in");
       assert.equal(flow.method, "code");
       assert.equal(h.calls.length, 0);
       const result = await flow.callback('{"cookie":"session=site-only; acw_tc=waf","userId":"123"}');
