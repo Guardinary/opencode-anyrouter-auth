@@ -1,6 +1,6 @@
 {
   "name": "opencode-anyrouter-auth",
-  "version": "0.2.5",
+  "version": "0.2.6",
   "description": "AnyRouter provider plugin for Magpie: console login, balance and usage sync, legacy session compatibility, and Claude/GPT/Gemini routing.",
   "type": "module",
   "main": "./index.mjs",

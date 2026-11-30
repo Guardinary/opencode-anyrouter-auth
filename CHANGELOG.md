@@ -2,7 +2,7 @@
 
 本文件记录 `opencode-anyrouter-auth` 的版本变更。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [SemVer](https://semver.org/lang/zh-CN/)。
 
-## [Unreleased]
+## [0.2.6] — 2026-11-30（登录精简与签到修复）
 
 - 默认登录菜单精简为官网登录、PAT 和模型 Key。合并 GitHub／LinuxDO 交接，移除邮箱、请求头和保存密码的表单项；PAT 指定 Key ID 作为高级分支。保留手填模型 Key 与旧账号兼容。
 - 浏览器会话交接支持从 AnyRouter 仪表盘带时间参数的 `self?...` cURL 提取登录 Bearer，再单独核对账号，无需专门找到个人资料请求。

@@ -32,7 +32,7 @@ For this repository, the official discovery topic is `magpie-plugin`. Use a desc
 ## Consumer installation
 
 ```sh
-magpie plugin add github:Guardinary/opencode-anyrouter-auth#v0.2.5
+magpie plugin add github:Guardinary/opencode-anyrouter-auth#v0.2.6
 magpie plugin login anyrouter
 ```
 
