@@ -4,6 +4,7 @@
 
 ## [Unreleased] — 2026-11-30（收紧到 rc.52：移除不可达旧运行时）
 
+- 修复 [#1](<https://github.com/Guardinary/opencode-anyrouter-auth/issues/1>)：宿主遗漏 `Content-Encoding` 时仍能有界解压控制台 gzip 响应，避免把 WAF 响应解码失败误报为代理或网络问题。压缩体与解压后正文共用同一大小上限，限流和签到请求规则不变。
 - Codex 兼容不再默认注入 `stream: true`；由调用方决定是否流式，Magpie 的原生流式开关是否显示仍由宿主决定。
 - 以「唯一上游 = anyrouter.top New API v1.0.0-rc.52」为准，移除上游不存在的旧运行时：旧 `/api/user/sign_in` 签到、旧不透明系统令牌请求、旧 Cookie／密码站点鉴权、旧 `/api/log/self/stat` 今日消耗路径，以及仅由旧账号可达的旧 Key 发现与旧站外同步口径。
 - 旧账号记录仍可解析，但站点读写与签到本地返回迁移提示、零网络请求；请用浏览器登录 Bearer 或 `nap_` PAT。现代浏览器 JWT／PAT／模型 Key 行为不变。

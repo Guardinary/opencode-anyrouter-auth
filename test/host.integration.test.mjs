@@ -86,7 +86,9 @@ test("installed host RPC: modern password login, Bearer quota/check-in, key impo
   assert.match(responseBody(guarded.events), /anyrouter_missing_api_key/);
   assert.equal(fixture.requests.filter(req => req.path.startsWith("/v1/")).length, beforeNoKey);
 
-  // Usage: Bearer self then bounded consume logs, never Cookie or stat.
+  // The host exposes raw gzip without Content-Encoding on self; usage still
+  // follows verified Bearer self with bounded logs, never Cookie or stat.
+  fixture.state.gzipSelf = true;
   fixture.state.logs = [{ id: 9003, type: 2, user_id: 123, quota: 1000000, created_at: Math.floor(Date.now() / 1000), request_id: "req-host-9003-aaaa" }];
   await rpc("setProviderOptions", { options: { anyrouter: { "site-today-spend": true } } });
   const beforeUsage = fixture.requests.length;

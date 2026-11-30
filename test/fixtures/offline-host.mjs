@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import readline from "node:readline";
 import { fileURLToPath } from "node:url";
+import { gzipSync } from "node:zlib";
 
 export const root = fileURLToPath(new URL("../../", import.meta.url));
 export const preload = fileURLToPath(new URL("./host-preload.mjs", import.meta.url));
@@ -69,6 +70,10 @@ export async function openOfflineFixture(bun) {
       if (url.pathname === "/api/user/self") {
         // rc.52 dashboard auth is Authorization Bearer only; no Cookie or opaque-token path.
         if (!bearerReady()) return send({ success: false, code: "AUTH_UNAUTHORIZED", message: "Unauthorized, invalid access token" }, 401);
+        if (state.gzipSelf) {
+          res.writeHead(200, { "content-type": "application/json" });
+          return res.end(gzipSync(JSON.stringify({ success: true, data: profile })));
+        }
         return send({ success: true, data: profile }, 200, { "set-cookie": "synthetic_refresh=not-for-plugin; Path=/; HttpOnly" });
       }
       if (url.pathname === "/api/user/checkin") {
