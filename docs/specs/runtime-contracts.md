@@ -16,7 +16,8 @@ credentialSnapshot(auth)
 restoreSession(account, now)
 serializeSession(jar, now)
 cookieHeader(jar, exactURL, now)
-hasSession(account, now, exactURL)
+createLoginMethods({site, now, options, startBrowser})
+createModelClient({fetchImpl, now, getConfig, option, retryAfterSeconds})(getAuth, provider)
 createSiteClient({fetchImpl, timeoutMs, now}).openSession(account, {signal, beforeMutation})
 createAccountOperations({site, client, timeoutMs, now}).run(action, getAuth, provider, signal, work)
 createCatalog({site, explicit, compatibility, fetchImpl, loadRegistry})(provider, account, {signal})
@@ -27,6 +28,8 @@ auth.calls(getAuth, provider, {since, signal}) // {calls:[{rid,t,model,in,out,ca
 prepareRequest(input, init, {portableResponses, textFilter, sessionRepair})
 formatUSD(integerQuota, positiveSafeIntegerRate)
 ```
+
+Module ownership: login-methods owns entry orchestration; model-client owns inference transport; site-response owns bounded decoding and the single SiteError class; login-session owns refresh binding and rotation. Site-client retains the shared cooldown, request whitelist and WAF bootstrap, while account-operations retains durable retirement and persistence. Existing site-client exports re-export the exact response helpers/class rather than duplicating implementations. Live provider configuration and options remain read at request time; extraction must not snapshot them at loader creation.
 
 Coordinator work receives `{account, auth, op, persist, check, scope, signal}`; `scope()` returns the current accepted credential snapshot, including a successful owned persistence transition. Node minimum is 20.3.0 because login cancellation combines signals with `AbortSignal.any`.
 

@@ -4,6 +4,7 @@
 
 ## [Unreleased]
 
+- 按职责拆分 Provider 的登录编排与模型客户端、站点响应解码和独立 RT 管理；保留公开入口、五种登录和所有安全/业务契约，不增加依赖或功能开关。
 - 修复 OAuth CDP 写管道断连导致未处理异常的问题；登录核验结束和刷新请求发送前重新检查 RT 有效期，过期不报成功或发请求。业务保存不再回灌已移除的 `siteHeaders`/`endpoint`/`apiEndpoint` 字段。
 - 密码、LinuxDO、GitHub 三种登录统一以取得 RT 为成功条件；密码登录缺少有效 `new_api_refresh`/SID 时直接失败，不再保留短期会话。
 - 登录菜单改为五个独立入口：AnyRouter 账号密码、LinuxDO 登录、GitHub 登录、PAT 连接、模型 API Key。密码登录不再需要 `legacyPasswordLogin` 开关，始终显示；GitHub/LinuxDO 继续使用独立临时浏览器与 RT 续期。

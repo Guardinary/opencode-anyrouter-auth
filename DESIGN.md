@@ -9,11 +9,15 @@ magpie 负责账号文件、账号选择、路由／故障转移、并发上限�
 | 模块 | 职责 |
 | --- | --- |
 | [入口](<index.mjs>) | magpie 的 `{id, server}` 导出；组装 hooks，不安装全局 fetch |
-| [provider](<lib/provider.mjs>) | 登录、loader、usage／checkin、配置与独立功能开关 |
+| [provider](<lib/provider.mjs>) | 组装 hooks、配置与独立功能开关，连接 usage／checkin 协调器 |
+| [login methods](<lib/login-methods.mjs>) | 五种登录的表单、授权编排、独立回调、最终凭据核验与保存形状 |
+| [model client](<lib/model-client.mjs>) | loader、模型目标/账号守卫、兼容预处理、单次 fetch 与响应诊断接入 |
 | [accounts](<lib/accounts.mjs>) | schema 2 编解码、模型 Key／站点能力区分、UID 与凭据快照 |
 | [cookies](<lib/cookies.mjs>) | tough-cookie 6 的作用域、固定期限、删除和版本化 jar |
 | [account operations](<lib/account-operations.mjs>) | UID 队列、最新记录补丁、保存竞争保护与取消 |
-| [site client](<lib/site-client.mjs>) | 有界站点 HTTP、profile／已有 Key 校验、单次 POST、本地挑战计算 |
+| [site client](<lib/site-client.mjs>) | 站点传输、请求权限白名单、共享冷却、临时 WAF Cookie 与 profile/Key/签到接口 |
+| [site response](<lib/site-response.mjs>) | 有界 UTF-8/gzip 读取、SiteError、限流/验证码/故障分类与固定 WAF 数学算法 |
+| [login session](<lib/login-session.mjs>) | 独立 RT 绑定解析、SID/UID/期限校验、单次轮换；退役/保存仍由账号协调器负责 |
 | [usage](<lib/usage.mjs>) | 单一 quota 换算率、北京时间统计和完整日志回退 |
 | [usage cache](<lib/usage-cache.mjs>) | 凭据隔离的短缓存、真实采样时间、独立取消的并发合并 |
 | [external calls](<lib/external-calls.mjs>) | 现代无模型 Key 账号的完整有界日志分页与最小化消费导出 |
@@ -28,6 +32,8 @@ magpie 负责账号文件、账号选择、路由／故障转移、并发上限�
 | [session repair](<lib/session-repair.mjs>) | 显式有损资源清理与保留工具调用／结果配对 |
 | [body inspection](<lib/body-inspection.mjs>) | 共享的有界克隆读取 |
 | [safety](<lib/safety.mjs>) | origin／路径、ID／Key、deadline 和文本脱敏 |
+
+职责按现有边界划分：不引入通用工厂层或事件总线（KISS/YAGNI），密码与 OAuth 复用唯一的 RT 绑定/轮换实现（DRY），登录、模型客户端、响应读取各自单一职责；共享传输与冷却通过明确函数注入，而不复制状态（SOLID）。原有入口导出、五种登录、请求与凭据契约不变。
 
 ## 2. 登录与已有 Key
 

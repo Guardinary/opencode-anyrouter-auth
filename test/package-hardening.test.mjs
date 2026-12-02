@@ -21,8 +21,8 @@ test("package gate validates source metadata, runtime graph and no-network impor
   const value = JSON.parse(result.stdout);
   assert.equal(value.package, "opencode-anyrouter-auth");
   assert.equal(value.import, true);
-  assert.equal(value.runtimeModules, 26);
-  assert.equal(value.publishedFiles, 35);
+  assert.equal(value.runtimeModules, 27);
+  assert.equal(value.publishedFiles, 36);
 });
 
 test("archive fixture reports bounded, redacted child failures rather than hiding the root cause", async () => {
