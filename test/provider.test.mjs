@@ -15,8 +15,9 @@ const rawJson = (body, status = 200, headers = {}) => new Response(JSON.stringif
 const status = (extra = {}) => json({ turnstile_check: false, quota_per_unit: 500000, ...extra });
 const key = { id: 7, status: 1, key: "found-model-key", expired_time: -1, unlimited_quota: true };
 
+const pat = `nap_${"SyntheticProvider".padEnd(43, "x")}`;
 const account = (extra = {}) => ({
-  mode: "password",
+  mode: "access-token",
   site: "top",
   siteURL: "https://anyrouter.top",
   apiBase: "https://anyrouter.top/v1",
@@ -24,11 +25,7 @@ const account = (extra = {}) => ({
   keyId: "",
   userId: "123",
   username: "alice",
-  password: "",
-  session: "session=site; acw_tc=waf",
-  accessToken: "",
-  headers: "",
-  checkinEnabled: false,
+  browserAccessToken: pat,
   loginGeneration: "synthetic-stable-login",
   ...extra
 });
@@ -54,39 +51,16 @@ const start = async (hooks, index, inputs = {}) => {
   return flow.callback();
 };
 
-test("default login exposes five methods in the requested order", async () => {
+test("default login exposes one PAT method", async () => {
   const hooks = await createProvider();
-  const [password, linuxdo, github, pat, key] = hooks.auth.methods;
-  assert.deepEqual(hooks.auth.methods.map(method => method.type), ["oauth", "oauth", "oauth", "oauth", "api"]);
-  assert.deepEqual(hooks.auth.methods.map(method => method.label), ["AnyRouter 账号密码", "LinuxDO 登录", "GitHub 登录", "PAT 连接", "AnyRouter 模型 API Key（仅推理）"]);
-  for (const method of [password, linuxdo, github]) assert.ok(method.prompts.some(prompt => prompt.key === "modelKey"));
-  assert.deepEqual(password.prompts.map(prompt => prompt.key), ["username", "password", "modelKey", "usagePat"]);
-  assert.deepEqual(linuxdo.prompts.map(prompt => prompt.key), ["modelKey", "usagePat"]);
-  assert.deepEqual(github.prompts.map(prompt => prompt.key), ["modelKey", "usagePat"]);
-  const modelKey = github.prompts.find(prompt => prompt.key === "modelKey");
-  assert.match(modelKey.message, /可选/);
-  assert.equal(modelKey.validate(""), undefined);
-  assert.equal(modelKey.validate("sk-key"), undefined);
-  assert.match(modelKey.validate("sk key with space"), /空白/);
-  assert.deepEqual(key.prompts ?? [], []);
-  assert.equal(key.authorize, undefined);
-  assert.ok(!pat.prompts.some(prompt => ["headers", "email", "savePassword"].includes(prompt.key)));
+  assert.deepEqual(hooks.auth.methods.map(method => method.type), ["oauth"]);
+  assert.deepEqual(hooks.auth.methods.map(method => method.label), ["PAT 连接"]);
+  const patMethod = hooks.auth.methods[0];
+  assert.deepEqual(patMethod.prompts.map(prompt => prompt.key), ["accessToken", "importModelKey", "modelKey", "keyId"]);
   const scoped = { accessToken: `nap_${"SyntheticPrompt".padEnd(43, "x")}` };
-  const id = pat.prompts.find(prompt => prompt.key === "keyId");
+  const id = patMethod.prompts.find(prompt => prompt.key === "keyId");
   assert.equal(id.condition({ ...scoped, importModelKey: "yes" }), false);
   assert.equal(id.condition({ ...scoped, importModelKey: "by-id" }), true);
-});
-
-test("password and access-token use auto and the password method does not depend on a plugin switch", async () => {
-  const hooks = await createProvider();
-  for (const [index, inputs] of [[0, { username: "a", password: "b" }], [3, { accessToken: `nap_${"SyntheticPrompt".padEnd(43, "x")}` }]]) {
-    const flow = await hooks.auth.methods[index].authorize(inputs);
-    assert.equal(flow.method, "auto", `method ${index} needs no user-pasted code`);
-    assert.equal(flow.url, "", `method ${index} opens no page; its callback does the work`);
-    assert.equal(typeof flow.callback, "function");
-    assert.match(flow.instructions, /正在|登录/, `method ${index} explains what it is doing`);
-  }
-  assert.equal(hooks.auth.methods.some(method => method.label.includes("高级")), false);
 });
 
 test("provider defaults to the AnyRouter Anthropic base with 18 declared models and no fcapp endpoint", async () => {
@@ -120,7 +94,6 @@ test("an existing provider configuration is preserved, not overwritten", async (
 test("the plugin exposes separate daily-spend defaults without a legacy retry filter switch", async () => {
   const hooks = await createProvider();
   assert.deepEqual(hooks.auth.options.map(option => option.key), [
-    "site-today-spend",
     "site-pat-today-spend",
     "site-external-usage",
     "send-codex-headers",
@@ -135,41 +108,22 @@ test("the plugin exposes separate daily-spend defaults without a legacy retry fi
   assert.equal(hooks.auth.options.some(option => option.key === "conditional-history-filter"), false);
 });
 
-test("Turnstile blocks password login without sending credentials", async () => {
-  const h = harness([status({ turnstile_check: true, turnstile_site_key: "site-key" })]);
-  const hooks = await createProvider({}, {}, { fetchImpl: h.fetchImpl });
-  const result = await start(hooks, 0, { username: "alice", password: "site-secret" });
-  assert.equal(result.type, "failed");
-  assert.match(result.error, /Turnstile/);
-  assert.equal(h.calls.length, 1);
-  assert.equal(new URL(h.calls[0].url).pathname, "/api/status");
-});
-
 test("PAT login verifies the UID read-only and leaves check-in to the host", async () => {
   const pat = `nap_${"SyntheticProvider".padEnd(43, "x")}`;
   const h = harness([
     json({ id: 123, username: "alice", email: "alice@example.test" })
   ]);
   const hooks = await createProvider({}, {}, { fetchImpl: h.fetchImpl });
-  const result = await start(hooks, 3, { accessToken: pat, modelKey: "" });
+  const result = await start(hooks, 0, { accessToken: pat, modelKey: "" });
   assert.equal(result.type, "success", result.error);
   const saved = readAccount(asAuth(result));
   assert.equal(saved.mode, "access-token");
-  assert.equal(saved.checkinEnabled, false);
-  assert.equal(saved.accessToken, undefined);
+    assert.equal(saved.accessToken, undefined);
   assert.equal(saved.browserAccessToken, pat);
   assert.equal(saved.key, "");
   assert.ok(h.calls.every(call => call.init.method === "GET"));
   assert.equal(h.calls[0].init.headers.get("authorization"), `Bearer ${pat}`);
   assert.equal(h.calls[0].init.headers.get("new-api-user"), null);
-});
-
-test("the API-key method never calls the site", async () => {
-  const hooks = await createProvider({}, {}, {
-    fetchImpl: () => { throw new Error("the API-key method must not call the site"); }
-  });
-  assert.equal(hooks.auth.methods[4].authorize, undefined);
-  assert.equal((await hooks.auth.checkin(async () => ({ type: "api", key: "sk-model" }), {})).outcome, "ineligible");
 });
 
 test("loader rejects a site-only account locally with 400 anyrouter_missing_api_key", async () => {
@@ -308,9 +262,8 @@ test("chat.headers adds the model hint and a Claude session id only for Anthropi
 test("the published plugin entry builds the same provider without an internal retry filter", async () => {
   const hooks = await plugin.server({ magpie: { option: () => true } }, {});
   assert.equal(hooks.auth.provider, "anyrouter");
-  assert.equal(hooks.auth.methods.length, 5);
+  assert.equal(hooks.auth.methods.length, 1);
   assert.deepEqual(hooks.auth.options.map(option => option.key), [
-    "site-today-spend",
     "site-pat-today-spend",
     "site-external-usage",
     "send-codex-headers",

@@ -9,7 +9,7 @@ This directory is the maintained specification entry for the root AnyRouter plug
 
 ## Evidence and maintenance
 
-[Historical final validation](<../validation/anyrouter-0.2.1/verification.md>) and [self-review](<../validation/anyrouter-0.2.1/adversarial-review.md>) retain the executed 0.2.1 checks and their limitations. These are dated execution records, not a claim that today's code or another runtime was rerun. Current PAT capability and OAuth tradeoffs are recorded in [pat-checkin](<../validation/pat-checkin.md>).
+[Historical final validation](<../validation/anyrouter-0.2.1/verification.md>) and [self-review](<../validation/anyrouter-0.2.1/adversarial-review.md>) retain the executed 0.2.1 checks and their limitations. These are dated execution records, not a claim that today's code or another runtime was rerun. This main branch is PAT-only; OAuth/密码/RT history is archived in the local `archive/oauth-login` branch. PAT capability details are recorded in [pat-checkin](<../validation/pat-checkin.md>).
 
 Unfilled reference-package templates are not product specifications. Reference source remains read-only unless separately authorized.
 

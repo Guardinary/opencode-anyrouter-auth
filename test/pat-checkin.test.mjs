@@ -69,38 +69,7 @@ test("PAT check-in reports missing wallet read/write scopes without a partial PO
   }
 });
 
-test("an OAuth account prefers a bound PAT for check-in", async () => {
-  const h = await harness(account("github", { browserAccessToken: jwt, usagePat: pat }), (path, init) => {
-    if (path === "/api/user/self") return reply(user);
-    if (path === "/api/user/checkin") return init.method === "GET" ? checked() : awarded();
-    return reply({});
-  });
-  const result = await h.hooks.auth.checkin(h.getAuth);
-  assert.equal(result.outcome, "claimed");
-  assert.deepEqual(h.requests.map(r => r.authorization), [`Bearer ${pat}`, `Bearer ${pat}`, `Bearer ${pat}`]);
-  assert.equal(readAccount(h.writes.at(-1)).usagePat, pat);
-});
-
-test("an OAuth account falls back to its login session only on a missing wallet scope", async () => {
-  const h = await harness(account("github", { browserAccessToken: jwt, usagePat: pat }), (path, init) => {
-    if (path === "/api/user/self") return reply(user);
-    if (path === "/api/user/checkin") {
-      if (init.headers.get("authorization") === `Bearer ${pat}`) return denied("wallet:read");
-      return init.method === "GET" ? checked() : awarded();
-    }
-    return reply({});
-  });
-  const result = await h.hooks.auth.checkin(h.getAuth);
-  assert.equal(result.outcome, "claimed");
-  assert.deepEqual(h.requests.map(r => [r.method, r.authorization]), [
-    ["GET", `Bearer ${pat}`], ["GET", `Bearer ${pat}`], ["GET", `Bearer ${jwt}`],
-    ["GET", `Bearer ${jwt}`], ["POST", `Bearer ${jwt}`],
-  ]);
-  assert.equal(readAccount(h.writes.at(-1)).browserAccessToken, jwt);
-});
-
-test("capabilities expose check-in for PAT and bound-PAT accounts but never for model-key-only", () => {
+test("capabilities expose check-in for PAT and never for model-key-only", () => {
   assert.deepEqual(accountCapabilities(readAccount(account("access-token", { browserAccessToken: pat }))), { inference: false, usage: true, checkin: true });
-  assert.deepEqual(accountCapabilities(readAccount(account("github", { browserAccessToken: jwt, usagePat: pat }))), { inference: false, usage: true, checkin: true });
   assert.deepEqual(accountCapabilities(readAccount(account("api-key", { key: "sk-synthetic" }))), { inference: true, usage: false, checkin: false });
 });

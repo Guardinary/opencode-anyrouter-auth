@@ -14,8 +14,9 @@ const rawJson = (body, status = 200, headers = {}) => new Response(JSON.stringif
 });
 // rc.52 reads balance and today's spend from a browser Bearer / PAT only; the
 // opaque token below is a standalone credential, not a model key.
+const pat = `nap_${"SyntheticUsage".padEnd(43, "x")}`;
 const account = (extra = {}) => ({
-  mode: "github",
+  mode: "access-token",
   site: "top",
   siteURL: "https://anyrouter.top",
   apiBase: "https://anyrouter.top/v1",
@@ -23,7 +24,7 @@ const account = (extra = {}) => ({
   keyId: "",
   userId: "123",
   username: "alice",
-  browserAccessToken: "synthetic-browser-token",
+  browserAccessToken: pat,
   headers: "",
   checkinEnabled: false,
   ...extra

@@ -5,12 +5,12 @@ import { createProvider } from "../lib/provider.mjs";
 
 const origin = "https://anyrouter.top";
 const time = Date.parse("2026-11-24T04:00:00Z");
-const jwt = `${Buffer.from('{"alg":"HS256"}').toString("base64url")}.${Buffer.from(JSON.stringify({ exp: Math.floor(time / 1000) + 3600 })).toString("base64url")}.sig`;
-// rc.52 authenticates from a browser Bearer (or PAT); no Cookie/password session.
+const pat = `nap_${"SyntheticLifecycle".padEnd(43, "x")}`;
+// This branch authenticates site requests with PAT only.
 const account = (extra = {}) => ({
-  mode: "github", site: "top", siteURL: origin, apiBase: `${origin}/v1`,
-  userId: "123", username: "alice", key: "sk-synthetic-model", browserAccessToken: jwt,
-  checkinEnabled: false, loginGeneration: "synthetic-login-one", ...extra,
+  mode: "access-token", site: "top", siteURL: origin, apiBase: `${origin}/v1`,
+  userId: "123", username: "alice", key: "sk-synthetic-model", browserAccessToken: pat,
+  loginGeneration: "synthetic-login-one", ...extra,
 });
 const profile = () => Response.json({ success: true, data: { id: 123, quota: 500000, used_quota: 0 } });
 const status = (checked = false) => Response.json({ success: true, data: { enabled: true, stats: { checked_in_today: checked } } });
@@ -20,7 +20,7 @@ function deferred() { let resolve; const promise = new Promise(done => { resolve
 async function harness(steps, { extra = {}, saveError = false } = {}) {
   let auth = saveAccount(account(extra), {}, time);
   const calls = [], writes = [];
-  const hooks = await createProvider({ magpie: { option: (_provider, key) => key === "site-today-spend" ? true : undefined }, client: { auth: { set: async ({ body }) => {
+  const hooks = await createProvider({ magpie: { option: (_provider, key) => key === "site-pat-today-spend" ? true : undefined }, client: { auth: { set: async ({ body }) => {
     writes.push(body);
     if (saveError) throw new Error("synthetic storage failure");
     auth = body;
@@ -78,5 +78,5 @@ test("patching session state preserves the latest host fields and unknown refres
   assert.equal(updated.accountId, "custom-display");
   assert.deepEqual(JSON.parse(updated.refresh).futureConsoleSetting, { keep: true });
   assert.equal(readAccount(updated).lastCheckinDay, "2026-11-24");
-  assert.equal(readAccount(updated).browserAccessToken, jwt);
+  assert.equal(readAccount(updated).browserAccessToken, pat);
 });

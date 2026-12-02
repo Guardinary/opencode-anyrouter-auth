@@ -6,8 +6,8 @@ import { saveAccount } from "../lib/accounts.mjs";
 
 const origin = "https://anyrouter.top";
 const start = Date.parse("2026-11-26T04:00:00Z");
-const jwtToken = () => `${Buffer.from('{"alg":"HS256"}').toString("base64url")}.${Buffer.from(JSON.stringify({ exp: Math.floor(start / 1000) + 30 * 86400 })).toString("base64url")}.sig`;
-const account = (userId = "123") => ({ mode: "github", site: "top", siteURL: origin, userId, key: "sk-synthetic-cooldown", browserAccessToken: jwtToken(), loginGeneration: "synthetic-cooldown-login" });
+const pat = `nap_${"SyntheticCooldown".padEnd(43, "x")}`;
+const account = (userId = "123") => ({ mode: "access-token", site: "top", siteURL: origin, userId, key: "sk-synthetic-cooldown", browserAccessToken: pat, loginGeneration: "synthetic-cooldown-login" });
 const profile = () => Response.json({ success: true, data: { id: 123, quota: 500000, used_quota: 0 } });
 
 for (const [name, limited] of [
@@ -71,7 +71,7 @@ test("ordinary path WAF and invalid credentials do not start a global cooldown",
 });
 
 test("usage cooldown preserves model inference and never causes password re-login", async () => {
-  let auth = saveAccount({ ...account(), mode: "password", username: "alice", password: "synthetic-password", checkinEnabled: true }, {}, start);
+  let auth = saveAccount(account(), {}, start);
   const paths = [];
   const hooks = await createProvider({ client: { auth: { set: async ({ body }) => { auth = body; } } } }, {}, { now: () => start, fetchImpl: async url => {
     const path = new URL(url).pathname; paths.push(path);

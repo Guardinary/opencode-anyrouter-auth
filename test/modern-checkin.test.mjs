@@ -8,9 +8,7 @@ const time = Date.parse("2026-11-30T09:00:00+08:00");
 const siteURL = "https://anyrouter.top";
 const modelKey = "sk-synthetic-checkin-model";
 const pat = `nap_${"SyntheticCheckin".padEnd(43, "x")}`;
-const token = exp => `${Buffer.from('{"alg":"HS256"}').toString("base64url")}.${Buffer.from(JSON.stringify({ exp })).toString("base64url")}.synthetic`;
-const jwt = token(time / 1000 + 900);
-const state = (browserAccessToken = jwt, mode = "github") => ({ mode, site: "top", siteURL, userId: "41", key: modelKey, browserAccessToken });
+const state = (browserAccessToken = pat, mode = "access-token") => ({ mode, site: "top", siteURL, userId: "41", key: modelKey, browserAccessToken });
 const reply = data => Response.json({ success: true, data });
 const profile = (id = 41) => reply({ id });
 const status = (checked = false) => reply({ enabled: true, stats: { checked_in_today: checked } });
@@ -28,7 +26,7 @@ async function fixture(replies, account = state()) {
       assert.equal(u.origin, siteURL);
       assert.equal(u.search, "");
       assert.equal(init.redirect, "manual");
-      assert.equal(init.headers.get("authorization"), `Bearer ${jwt}`);
+      assert.equal(init.headers.get("authorization"), `Bearer ${account.browserAccessToken}`);
       assert.equal(init.headers.get("cookie"), null);
       assert.equal(init.headers.get("new-api-user"), null);
       if (init.method === "POST") assert.deepEqual(JSON.parse(init.body), {});
@@ -49,7 +47,7 @@ test("modern console check-in confirms reward and deduplicates completion on the
   assert.deepEqual(h.requests, calls);
   assert.equal(h.writes.length, 1);
   assert.equal(JSON.parse(h.writes[0].refresh).lastCheckinDay, "2026-11-30");
-  assert.equal(JSON.parse(h.writes[0].refresh).browserAccessToken, jwt);
+  assert.equal(JSON.parse(h.writes[0].refresh).browserAccessToken, pat);
   assert.equal(h.writes[0].access, modelKey);
   assert.equal((await h.run()).outcome, "done");
   assert.deepEqual(h.requests, calls);
@@ -82,12 +80,6 @@ test("signing out during the modern status preflight prevents the mutation", asy
   assert.equal((await h.run()).outcome, "failed");
   assert.deepEqual(h.requests, calls.slice(0, 2));
   assert.equal(h.writes.length, 0);
-});
-
-test("an expired Bearer without a renewable login session cannot send a check-in request", async () => {
-  const h = await fixture([], state(token(time / 1000)));
-  assert.equal((await h.run()).outcome, "ineligible");
-  assert.deepEqual(h.requests, []);
 });
 
 test("the check-in POST is not callable through raw Bearer requests or before self verification", async () => {

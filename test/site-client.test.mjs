@@ -18,19 +18,16 @@ const rawJson = (body, status = 200, headers = {}) => new Response(JSON.stringif
 const html = (body, headers = {}) => new Response(body, {
   headers: { "content-type": "text/html", ...headers }
 });
+const pat = `nap_${"SyntheticSiteClient".padEnd(43, "x")}`;
 const account = extra => ({
-  mode: "password",
+  mode: "access-token",
   site: "top",
   siteURL: "https://anyrouter.top",
   apiBase: "https://anyrouter.top/v1",
   userId: "",
   username: "alice",
-  password: "private-password",
   key: "private-model-key",
-  session: "",
-  accessToken: "",
-  headers: "",
-  checkinEnabled: false,
+  browserAccessToken: pat,
   ...extra
 });
 const status = (extra = {}, headers = {}) => json({
@@ -55,89 +52,16 @@ function harness(steps, options = {}) {
   return { client, calls };
 }
 
-test("password login reads status first, carries WAF cookies and sends no model authorization", async () => {
-  const h = harness([
-    status({}, { "set-cookie": "acw_tc=waf-pass; Path=/" }),
-    json({ id: 123, username: "alice" }, { "set-cookie": "session=site-session; HttpOnly; Path=/" })
-  ]);
-  const result = await h.client.login(account());
-  assert.equal(result.account.userId, "123");
-  assert.equal(result.account.session, "acw_tc=waf-pass; session=site-session");
-  assert.deepEqual(h.calls.map(call => new URL(call.url).pathname), ["/api/status", "/api/user/login"]);
-  const login = h.calls[1];
-  assert.equal(new URL(login.url).searchParams.get("turnstile"), "");
-  assert.equal(login.init.redirect, "manual");
-  assert.equal(login.init.headers.has("authorization"), false);
-  assert.equal(login.init.headers.get("cookie"), "acw_tc=waf-pass");
-  assert.equal(login.init.headers.get("new-api-user"), "-1");
-  assert.deepEqual(JSON.parse(login.init.body), { username: "alice", password: "private-password" });
-});
-
-test("WAF on the first site request bootstraps /login and retries with anonymous cookies", async () => {
-  const h = harness([
-    waf(),
-    html("<html>login page</html>", { "set-cookie": "_c_WBKFRo=anonymous; Path=/; HttpOnly" }),
-    status({}, { "set-cookie": "acw_tc=waf-pass; Path=/" }),
-    json({ id: 123, username: "alice" }, { "set-cookie": "session=site-session; HttpOnly; Path=/" })
-  ]);
-  const result = await h.client.login(account());
-  assert.equal(result.account.userId, "123");
-  assert.match(result.account.session, /_c_WBKFRo=anonymous/);
-  assert.match(result.account.session, /acw_tc=waf-pass/);
-  assert.deepEqual(h.calls.map(call => new URL(call.url).pathname), [
-    "/api/status",
-    "/login",
-    "/api/status",
-    "/api/user/login"
-  ]);
-  const bootstrap = h.calls[1];
-  assert.equal(bootstrap.init.method, "GET");
-  assert.equal(bootstrap.init.headers.get("sec-fetch-mode"), "navigate");
-  assert.equal(bootstrap.init.headers.get("new-api-user"), "-1");
-  const login = h.calls[3];
-  assert.match(login.init.headers.get("cookie"), /_c_WBKFRo=anonymous/);
-  assert.match(login.init.headers.get("cookie"), /acw_tc=waf-pass/);
-  assert.equal(login.init.headers.get("new-api-user"), "-1");
-});
-
-test("WAF on a password login POST is observable and the authentication POST is never replayed", async () => {
-  const h = harness([status(), waf()]);
-  await assert.rejects(h.client.login(account()), { kind: "waf" });
-  assert.deepEqual(h.calls.map(call => new URL(call.url).pathname), ["/api/status", "/api/user/login"]);
-  assert.equal(h.calls.filter(call => call.init.method === "POST").length, 1);
-  assert.equal(h.calls[1].init.headers.get("new-api-user"), "-1");
-});
-
-test("the known local 40-hex solver computes acw_sc__v2 and retries a GET once", async () => {
-  const challenge = "<html><script>var arg1='0123456789abcdef0123456789abcdef01234567';</script></html>";
-  assert.equal(solveWafChallenge(challenge), "acw_sc__v2=d2c7186598ab1a508a4f6064e4fa746323ab17c6");
-  assert.equal(solveWafChallenge("<script>document.cookie='acw_sc__v2=untrusted'</script>"), "");
-  assert.equal(solveWafChallenge("<script src='https://cdn.example/a.js'></script>"), "");
-  assert.equal(solveWafChallenge(""), "");
-  const h = harness([html(challenge), status()]);
-  const result = await h.client.status(account());
-  assert.equal(result.data.turnstile_check, false);
-  assert.equal(h.calls.length, 2);
-  assert.equal(h.calls[1].init.headers.get("cookie"), "acw_sc__v2=d2c7186598ab1a508a4f6064e4fa746323ab17c6");
-});
-
-test("Turnstile-enabled status stops before password login", async () => {
-  const h = harness([status({ turnstile_check: true, turnstile_site_key: "site-key" })]);
-  await assert.rejects(h.client.login(account()), { kind: "captcha" });
-  assert.equal(h.calls.length, 1);
-  assert.equal(new URL(h.calls[0].url).pathname, "/api/status");
-});
-
 test("account reads are read-only and reject another user's data", async () => {
   const h = harness([
     json({ id: 123, quota: 0, used_quota: 500000 }),
     json({ id: 124, quota: 5 })
   ]);
-  const state = account({ userId: "123", browserAccessToken: "synthetic-self-bearer" });
+  const state = account({ userId: "123", browserAccessToken: pat });
   assert.equal((await h.client.self(state)).quota, 0);
   await assert.rejects(h.client.self(state), /不一致/);
   assert.ok(h.calls.every(call => call.url.endsWith("/api/user/self") && call.init.method === "GET"));
-  assert.equal(h.calls[0].init.headers.get("authorization"), "Bearer synthetic-self-bearer");
+  assert.equal(h.calls[0].init.headers.get("authorization"), `Bearer ${pat}`);
   assert.equal(h.calls[0].init.headers.get("new-api-user"), null);
   assert.doesNotMatch(JSON.stringify(h.calls.map(call => call.init.body)), /private-password/);
 });
@@ -146,7 +70,7 @@ test("profile acquisition enriches verified identity from the Bearer self", asyn
   const h = harness([
     json({ id: 123, username: "site-alice", email: "alice@example.test" })
   ]);
-  const source = account({ userId: "123", browserAccessToken: "synthetic-profile-bearer" });
+  const source = account({ userId: "123", browserAccessToken: pat });
   const result = await h.client.profile(source);
   assert.equal(result.profileVerified, true);
   assert.equal(result.account.email, "alice@example.test");
@@ -156,31 +80,8 @@ test("profile acquisition enriches verified identity from the Bearer self", asyn
 
 test("wrong-user profile is not a credential update", async () => {
   const h = harness([json({ id: 124, username: "bob" })]);
-  const state = account({ userId: "123", browserAccessToken: "synthetic-wrong-bearer" });
+  const state = account({ userId: "123", browserAccessToken: pat });
   await assert.rejects(h.client.profile(state), /不一致/);
-});
-
-test("site errors are classified without exposing supplied credentials", async t => {
-  const cases = [
-    ["captcha", () => html('<html><meta name="aliyun_waf_aa">captcha</html>')],
-    ["credentials", () => rawJson({ success: false, message: "用户名或密码错误 private-password" })],
-    ["waf", () => waf()],
-    ["inactive", () => rawJson({ success: false, message: "签到活动未开启" })],
-    ["unavailable", () => new Response("<html>Bad gateway</html>", { status: 502 })],
-    ["rate-limit", () => rawJson({ success: false, message: "请求次数过多" }, 429)]
-  ];
-  for (const [kind, response] of cases) {
-    await t.test(kind, async () => {
-      const steps = [status(), response()];
-      const h = harness(steps);
-      await assert.rejects(h.client.login(account()), error => {
-        assert.equal(error.kind, kind);
-        assert.doesNotMatch(error.message, /private-password|private-model-key/);
-        return true;
-      });
-      assert.equal(h.calls.length, 2, "the authentication POST is never replayed");
-    });
-  }
 });
 
 test("Tengine rate limiting, custom denial and security-level WAF are classified apart", async () => {
@@ -217,7 +118,7 @@ test("site operations reject API-only and unknown origins but accept the one API
     assert.equal(h.calls.length, 0);
   }
   const h = harness([json({ id: 123, quota: 0 })]);
-  await h.client.self(account({ userId: "123", browserAccessToken: "synthetic-base-bearer", apiBase: "https://anyrouter.top/v1" }));
+  await h.client.self(account({ userId: "123", browserAccessToken: pat, apiBase: "https://anyrouter.top/v1" }));
   assert.equal(h.calls[0].url, "https://anyrouter.top/api/user/self");
 });
 
@@ -279,7 +180,7 @@ test("Anthropic inference headers restore the Claude Code client identity", () =
 
 test("site requests use browser headers and ignore account custom model headers", async () => {
   const read = harness([json({ id: 123, quota: 0 })]);
-  await read.client.self(account({ userId: "123", browserAccessToken: "synthetic-hdr-bearer" }));
+  await read.client.self(account({ userId: "123", browserAccessToken: pat }));
   const headers = read.calls[0].init.headers;
   assert.match(headers.get("user-agent"), /^Mozilla\/5\.0 .*Chrome\//);
   assert.equal(headers.get("accept"), "application/json, text/plain, */*");
@@ -289,18 +190,10 @@ test("site requests use browser headers and ignore account custom model headers"
   assert.equal(headers.get("referer"), "https://anyrouter.top/");
   assert.equal(headers.has("origin"), false);
 
-  const login = harness([
-    status(),
-    json({ id: 123, username: "alice" }, { "set-cookie": "session=site-session; Path=/" })
-  ]);
-  await login.client.login(account());
-  assert.equal(login.calls[0].init.headers.get("origin"), null);
-  assert.equal(login.calls[1].init.headers.get("origin"), "https://anyrouter.top");
-
   const override = harness([json({ id: 123, quota: 0 })]);
   await override.client.self(account({
     userId: "123",
-    browserAccessToken: "synthetic-override-bearer",
+    browserAccessToken: pat,
     headers: "User-Agent: model-client\nAccept: application/json"
   }));
   assert.match(override.calls[0].init.headers.get("user-agent"), /^Mozilla\/5\.0/);

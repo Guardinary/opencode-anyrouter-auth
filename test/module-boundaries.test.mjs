@@ -5,18 +5,16 @@ import { createModelClient } from "../lib/model-client.mjs";
 import { SiteError, readBoundedText } from "../lib/site-response.mjs";
 import { SiteError as PublicSiteError } from "../lib/site-client.mjs";
 import { gzipSync } from "node:zlib";
-import { loginRefreshBinding } from "../lib/login-session.mjs";
 
 test("login methods can be constructed independently without starting network or browsers", async () => {
   let requests = 0;
   const site = { openSession: () => { requests++; assert.fail("not authorizing"); } };
   const methods = createLoginMethods({ site });
-  assert.deepEqual(methods.map(m => m.label), ["AnyRouter 账号密码", "LinuxDO 登录", "GitHub 登录", "PAT 连接", "AnyRouter 模型 API Key（仅推理）"]);
-  assert.deepEqual(methods.map(m => m.type), ["oauth", "oauth", "oauth", "oauth", "api"]);
-  const pat = await methods[3].authorize({ accessToken: `nap_${"SyntheticBoundary".padEnd(43, "x")}` });
+  assert.deepEqual(methods.map(m => m.label), ["PAT 连接"]);
+  assert.deepEqual(methods.map(m => m.type), ["oauth"]);
+  const pat = await methods[0].authorize({ accessToken: `nap_${"SyntheticBoundary".padEnd(43, "x")}` });
   assert.equal(pat.method, "auto");
   assert.equal(requests, 0, "actual authentication belongs to callback, not factory construction");
-  assert.equal(methods[4].authorize, undefined);
 });
 
 test("standalone model client preserves streaming choice and never receives site credentials", async () => {
@@ -63,14 +61,4 @@ test("site response utilities retain public error identity and bounded gzip deco
   assert.ok(error instanceof PublicSiteError);
   assert.equal(error.kind, "rate-limit");
   assert.equal(error.retryAfterMs, 60000);
-});
-
-test("owned session binding is reusable without a provider or site transport", () => {
-  const now = Date.parse("2026-12-02T00:00:00Z"), sid = "11111111-2222-4333-8444-555555555555";
-  const access_token = `${Buffer.from('{"alg":"HS256"}').toString("base64url")}.${Buffer.from(JSON.stringify({ sid, sub:"41", exp:now/1000+900 })).toString("base64url")}.synthetic`;
-  const value = `${sid}.${"a".repeat(64)}`;
-  const response = new Response(null, { headers:{"set-cookie":`new_api_refresh=${value}; Path=/api/user/auth; HttpOnly; SameSite=Strict; Max-Age=60`} });
-  const bundle = { access_token, user:{id:41}, session:{sid,expires_at:now/1000+86400} };
-  assert.deepEqual(loginRefreshBinding(response, bundle, now), { sid, value, expiresAt:now+60000 });
-  assert.equal(loginRefreshBinding(response, { ...bundle, user:{id:42} }, now), undefined);
 });

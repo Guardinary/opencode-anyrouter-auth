@@ -5,7 +5,8 @@ import { createSiteClient, readBoundedText } from "../lib/site-client.mjs";
 
 const challenge = "<html><script>var arg1='0123456789abcdef0123456789abcdef01234567';</script></html>";
 const challengeHeaders = { "content-type": "text/html; charset=utf-8", "x-tengine-error": "denied by http_custom" };
-const account = { siteURL: "https://anyrouter.top", userId: "41", browserAccessToken: "synthetic.console.bearer" };
+const pat = `nap_${"SyntheticGzip".padEnd(43, "x")}`;
+const account = { mode: "access-token", siteURL: "https://anyrouter.top", userId: "41", browserAccessToken: pat };
 const verifyProfile = () => Response.json({ success: true, data: { id: 41, quota: 250000, used_quota: 0 } });
 
 function chunked(chunks, init) {

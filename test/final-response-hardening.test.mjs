@@ -4,8 +4,8 @@ import { saveAccount } from "../lib/accounts.mjs";
 import { createProvider } from "../lib/provider.mjs";
 import { explainResponse } from "../lib/response.mjs";
 
-const key = "sk-synthetic-diagnostic-key", password = "synthetic+password%", token = "synthetic-console-token", cookie = "synthetic-cookie-value";
-const auth = () => saveAccount({ mode: "github", site: "top", siteURL: "https://anyrouter.top", apiBase: "https://anyrouter.top/v1", userId: "123", username: "alice",
+const key = "sk-synthetic-diagnostic-key", password = "synthetic+password%", token = `nap_${"SyntheticDiagnostic".padEnd(43, "x")}`, cookie = "synthetic-cookie-value";
+const auth = () => saveAccount({ mode: "access-token", site: "top", siteURL: "https://anyrouter.top", apiBase: "https://anyrouter.top/v1", userId: "123", username: "alice",
   key, password, accessToken: token, session: `session=${cookie}`, browserAccessToken: token, checkinEnabled: true, loginGeneration: "synthetic-diagnostic-login" });
 const frame = value => `data: ${JSON.stringify(value)}\n\n`;
 const sse = text => new Response(text, { headers: { "content-type": "text/event-stream" } });

@@ -4,7 +4,8 @@ import { readAccount, saveAccount } from "../lib/accounts.mjs";
 import { createProvider } from "../lib/provider.mjs";
 
 const now = 1800000000123, time = Math.floor(now / 1000) - 1;
-const state = (extra = {}) => ({ mode: "github", site: "top", siteURL: "https://anyrouter.top", apiBase: "https://anyrouter.top/v1",
+const pat = `nap_${"SyntheticExternal".padEnd(43, "x")}`;
+const state = (extra = {}) => ({ mode: "access-token", site: "top", siteURL: "https://anyrouter.top", apiBase: "https://anyrouter.top/v1", browserAccessToken: pat,
   userId: "123", key: "sk-synthetic-magpie", keyId: "7", session: "session=synthetic-original", loginGeneration: "synthetic-stable", ...extra });
 const json = (data, headers) => Response.json({ success: true, data }, { headers });
 const profile = headers => json({ id: 123, username: "alice" }, headers);
@@ -42,7 +43,7 @@ test("pre-aborted external calls reject without reading the account or network",
   assert.equal(h.requests.length, 0);
 });
 
-const modernAccount = state({ key: "", keyId: "", browserAccessToken: "synthetic-console-token" });
+const modernAccount = state({ key: "", keyId: "", browserAccessToken: pat });
 const modernRow = (id, request_id, extra = {}) => ({ ...item(id), request_id, ...extra });
 const modernOptions = { config: {}, auto: true, account: modernAccount };
 
@@ -57,7 +58,7 @@ test("modern balance-only sync uses stable hashed request identity when a displa
   assert.equal(JSON.stringify(first).includes("private synthetic prompt"), false);
   assert.equal(first.in, 70);
   assert.deepEqual(h.requests.map(r => r.path), ["/api/user/self", "/api/log/self", "/api/user/self", "/api/log/self"]);
-  assert.equal(h.requests.every(r => r.init.headers.get("authorization") === "Bearer synthetic-console-token" && !r.init.headers.has("cookie") && !r.init.headers.has("new-api-user")), true);
+  assert.equal(h.requests.every(r => r.init.headers.get("authorization") === `Bearer ${pat}` && !r.init.headers.has("cookie") && !r.init.headers.has("new-api-user")), true);
 });
 
 test("modern sync separates inclusive cache writes and keeps Anthropic input exclusive", async () => {

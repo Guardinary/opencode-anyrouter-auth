@@ -34,24 +34,9 @@ async function makeProvider({ auth }) {
   return { hooks, calls: () => calls, getAuth: async () => auth };
 }
 
-// The supported rc.52 console has no /api/user/sign_in and authenticates from
-// Authorization Bearer only. Old Cookie/password/opaque-token records must still
-// parse but fail locally with migration guidance and no network request.
-for (const [name, extra] of [
-  ["saved password", { mode: "password", password: "synthetic-password", checkinEnabled: true }],
-  ["opaque old system token", { mode: "access-token", session: "", accessToken: "system-token" }],
-]) test(`${name} check-in fails locally with migration guidance and no request`, async () => {
-  const auth = stored(extra);
-  const p = await makeProvider({ auth });
-  const result = await p.hooks.auth.checkin(p.getAuth, {});
-  assert.equal(result.outcome, "ineligible");
-  assert.match(result.message, /rc\.52|浏览器|PAT/);
-  assert.equal(p.calls(), 0, "no legacy sign-in POST or preflight is allowed");
-});
-
 test("retired session and legacy-session records are rejected as unsupported", () => {
   for (const mode of ["session", "legacy-session"]) {
-    assert.throws(() => savedRetired(mode), /无法识别的 AnyRouter 账号模式/);
+    assert.throws(() => savedRetired(mode), /无法识别的 AnyRouter 账号模式|不是 PAT 账号/);
   }
 });
 

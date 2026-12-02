@@ -37,9 +37,10 @@ async function prepare(body, options = repairOptions, extra = {}) {
   return prepareRequest(url, init, options);
 }
 
+const pat = `nap_${"SyntheticPAT".padEnd(43, "x")}`;
 function account(extra = {}) {
   return saveAccount({
-    mode: "password",
+    mode: "access-token",
     site: "top",
     siteURL: "https://anyrouter.top",
     key: "synthetic-api-key",
@@ -50,7 +51,7 @@ function account(extra = {}) {
     session: "session=synthetic-site-cookie",
     accessToken: "synthetic-management-token",
     headers: "",
-    checkinEnabled: true,
+    browserAccessToken: pat,
     ...extra,
   });
 }

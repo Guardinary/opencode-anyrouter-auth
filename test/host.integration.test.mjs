@@ -36,33 +36,33 @@ async function modelFetch(host, model, npm, url, body) {
     body: Buffer.from(JSON.stringify(body)).toString("base64"), session: "synthetic-session", proxy: "direct" });
 }
 
-test("installed host RPC: modern password login, Bearer quota/check-in, key import guard and one fetch per request", {
+test("installed host RPC: PAT login, Bearer quota/check-in, key import guard and one fetch per request", {
   skip: hostSkip, timeout: 60000,
 }, async t => withHost(async (host, fixture) => {
   const { rpc } = host;
+  const pat = `nap_${"SyntheticHostPAT".padEnd(43, "x")}`;
+  fixture.state.browserBearer = pat;
   const preview = await providerRow(host);
-  assert.equal(preview.methods.length, 5);
-  assert.equal(preview.methods.filter(method => method.type === "oauth").length, 4);
+  assert.equal(preview.methods.length, 1);
+  assert.equal(preview.methods.filter(method => method.type === "oauth").length, 1);
   assert.deepEqual(preview.models.map(model => model.id), DECLARED_MODEL_IDS);
   assert.equal(preview.models.find(model => model.id === "gpt-6.1-sol").npm, "@ai-sdk/openai");
   assert.equal(preview.models.find(model => model.id === "gpt-6-astra-cc-format").npm, "@ai-sdk/anthropic");
   assert.equal(preview.models.find(model => model.id === "gpt-6.1-sol").image, true);
   await assert.rejects(rpc("apiKey", { provider: "anyrouter", method: 0, key: "", inputs: {} }), /not an API key method/);
 
-  // Explicit modern password login owns its rotating refresh credential, but
-  // no password or business-request Cookie is saved.
-  fixture.state.modernPasswordLogin = true;
-  const answers = { username: "alice", password: "site-password", modelKey: "", usagePat: "" };
-  const asked = [], filled = {};
+  const prompts = [];
+  let filled = {};
   for (;;) {
     const { result } = await rpc("prompt", { provider: "anyrouter", method: 0, inputs: filled });
     if (!result.prompt) break;
-    asked.push(`${result.prompt.key}:${result.prompt.type}`);
-    assert.ok(Object.hasOwn(answers, result.prompt.key));
-    filled[result.prompt.key] = answers[result.prompt.key];
+    prompts.push(result.prompt.key);
+    if (result.prompt.key === "accessToken") filled.accessToken = pat;
+    if (result.prompt.key === "importModelKey") filled.importModelKey = "no";
+    if (result.prompt.key === "modelKey") filled.modelKey = "";
   }
-  assert.deepEqual(asked, ["username:text", "password:password", "modelKey:password", "usagePat:password"]);
-  const start = await rpc("authorize", { provider: "anyrouter", method: 0, inputs: answers, proxy: "direct" });
+  assert.deepEqual(prompts, ["accessToken", "importModelKey", "modelKey"]);
+  const start = await rpc("authorize", { provider: "anyrouter", method: 0, inputs: filled, proxy: "direct" });
   assert.equal(start.result.ok, true);
   assert.equal(start.result.method, "auto");
   const done = await rpc("callback", { session: start.result.session });
@@ -71,16 +71,13 @@ test("installed host RPC: modern password login, Bearer quota/check-in, key impo
   const record = (await storedAuth(fixture))[accountName];
   assert.equal(record.uid, "anyrouter:123");
   const state = JSON.parse(record.refresh);
-  assert.equal(state.mode, "password");
-  assert.equal(state.checkinEnabled, false);
+  assert.equal(state.mode, "access-token");
+  assert.equal(state.browserAccessToken, pat);
   assert.equal(state.password, undefined);
   assert.equal(state.session, undefined);
   assert.equal(state.sessionState, undefined);
-  assert.equal(state.browserAccessToken, fixture.state.browserBearer);
-  assert.equal(state.loginRefresh.value, fixture.state.refreshToken);
   assert.ok(state.loginGeneration);
 
-  // A site-only Bearer account cannot test models until a real model Key is present.
   assert.deepEqual((await providerRow(host)).models, []);
   const beforeNoKey = fixture.requests.filter(req => req.path.startsWith("/v1/")).length;
   const guarded = await modelFetch(host, "fixture-responses", "@ai-sdk/openai", "https://anyrouter.top/v1/responses", { model: "fixture-responses", input: "hello" });
@@ -88,11 +85,8 @@ test("installed host RPC: modern password login, Bearer quota/check-in, key impo
   assert.match(responseBody(guarded.events), /anyrouter_missing_api_key/);
   assert.equal(fixture.requests.filter(req => req.path.startsWith("/v1/")).length, beforeNoKey);
 
-  // The host exposes raw gzip without Content-Encoding on self; usage still
-  // follows verified Bearer self with bounded logs, never Cookie or stat.
   fixture.state.gzipSelf = true;
   fixture.state.logs = [{ id: 9003, type: 2, user_id: 123, quota: 1000000, created_at: Math.floor(Date.now() / 1000), request_id: "req-host-9003-aaaa" }];
-  await rpc("setProviderOptions", { options: { anyrouter: { "site-today-spend": true } } });
   const beforeUsage = fixture.requests.length;
   const usage = (await rpc("usage", { provider: "anyrouter", account: accountName, proxy: "direct" })).result;
   assert.equal(usage.balance, "$24.691356");
@@ -100,26 +94,8 @@ test("installed host RPC: modern password login, Bearer quota/check-in, key impo
   assert.match(usage.windows[2].display, /^\$2\.00.*消费日志汇总.*北京时间/);
   const usageReads = fixture.requests.slice(beforeUsage).filter(req => req.path.startsWith("/api/"));
   assert.deepEqual(usageReads.map(req => req.path), ["/api/user/self", "/api/log/self"]);
-  assert.equal(usageReads.every(req => req.headers.authorization === `Bearer ${fixture.state.browserBearer}` && !req.headers.cookie && !req.headers["new-api-user"]), true);
+  assert.equal(usageReads.every(req => req.headers.authorization === `Bearer ${pat}` && !req.headers.cookie && !req.headers["new-api-user"]), true);
 
-  // Simulate a later expired access JWT without a sleep or a live session.
-  const latestAuth = (await storedAuth(fixture))[accountName];
-  const expiredBearer = `eyJhbGciOiJIUzI1NiJ9.${Buffer.from(JSON.stringify({ exp: Math.floor(Date.now() / 1000) - 1, sid: state.loginRefresh.sid, sub: "123" })).toString("base64url")}.synthetic-expired`;
-  const stale = saveAccount({ ...readAccount(latestAuth), browserAccessToken: expiredBearer }, latestAuth);
-  await rpc("import", { provider: "anyrouter", key: accountName, auth: stale });
-  const beforeRenew = fixture.requests.length;
-  const renewedUsage = (await rpc("usage", { provider: "anyrouter", account: accountName, proxy: "direct" })).result;
-  assert.equal(renewedUsage.balance, "$24.691356");
-  const renewalRequests = fixture.requests.slice(beforeRenew);
-  assert.deepEqual(renewalRequests.map(req => `${req.method} ${req.path}`), ["GET /api/status", "POST /api/user/auth/refresh", "GET /api/user/self", "GET /api/user/self", "GET /api/log/self"]);
-  assert.equal(renewalRequests[0].headers.authorization, undefined);
-  assert.equal(renewalRequests[1].headers.authorization, undefined);
-  const renewedAuth = (await storedAuth(fixture))[accountName];
-  assert.equal(readAccount(renewedAuth).loginRefresh.value, fixture.state.refreshToken);
-  assert.notEqual(readAccount(renewedAuth).loginRefresh.value, state.loginRefresh.value);
-  assert.equal(readAccount(renewedAuth).loginGeneration, state.loginGeneration);
-
-  // Modern check-in uses the renewed login JWT.
   const beforeCheckin = fixture.requests.length;
   const checked = (await rpc("checkin", { provider: "anyrouter", account: accountName, proxy: "direct" })).result;
   assert.equal(checked.outcome, "claimed");
@@ -131,7 +107,6 @@ test("installed host RPC: modern password login, Bearer quota/check-in, key impo
   assert.equal(fixture.requests.filter(req => req.path === "/api/user/sign_in").length, 0, "the legacy sign_in route must never be called");
   assert.equal(readAccount((await storedAuth(fixture))[accountName]).lastCheckinDay, beijingDay());
 
-  // Import a model Key onto the same Bearer account and verify one fetch per request.
   const current = (await storedAuth(fixture))[accountName];
   const next = saveAccount({ ...readAccount(current), key: apiKey, keyId: "7", loginGeneration: "synthetic-relogin" }, current);
   await rpc("import", { provider: "anyrouter", key: "anyrouter", auth: next });
@@ -160,7 +135,7 @@ test("installed host RPC: modern password login, Bearer quota/check-in, key impo
   assert.equal(afterWhole.length - before, 2);
   assert.equal(JSON.parse(afterWhole.at(-1).body).stream, false);
   assert.doesNotMatch(JSON.stringify(host.events.filter(event => event.event === "log")), /site-password|sk-synthetic-offline-model|session=s123/);
-  t.diagnostic("Isolated host RPC: modern Bearer password login, consume-log quota, modern check-in and key-import guard verified.");
+  t.diagnostic("Isolated host RPC: PAT login, consume-log quota, modern check-in and key-import guard verified.");
 }, { provider: { anyrouter: {} } }));
 
 test("installed host RPC: authoritative account models, config/runtime SDKs, fallback/empty lists and independent switches", {
@@ -317,7 +292,7 @@ test("installed host RPC: authoritative account models, config/runtime SDKs, fal
   disabled: { disabled: true }, manual: { provider: { npm: "@ai-sdk/openai" } },
 } } } }));
 
-test("isolated real Magpie CLI: verified Bun fence, plugin add/list, native-key login and offline quota", {
+test("isolated real Magpie CLI: verified Bun fence, plugin add/list, PAT account and offline quota", {
   skip: !binary || !bun ? "Set MAGPIE_TEST_BINARY and MAGPIE_TEST_BUN for a test-local offline CLI session." : false, timeout: 180000,
 }, async t => {
   const executable = await existingProgram(binary), runtime = await existingProgram(bun);
@@ -341,23 +316,19 @@ test("isolated real Magpie CLI: verified Bun fence, plugin add/list, native-key 
     assert.equal(listed.loaded.length, 1);
     assert.equal(listed.loaded[0].error, undefined);
     const provider = listed.providers.find(row => row.id === "anyrouter");
-    assert.equal(provider.methods.length, 5);
+    assert.equal(provider.methods.length, 1);
     assert.deepEqual(provider.models.map(row => row.id), DECLARED_MODEL_IDS);
     assert.equal(provider.models.find(row => row.id === "gpt-6.1-sol").npm, "@ai-sdk/openai");
     assert.equal(provider.models.find(row => row.id === "gpt-6.1-sol").image, true);
-    const index = provider.methods.findIndex(method => method.type === "api") + 1;
+    const pat = `nap_${"SyntheticCliPAT".padEnd(43, "x")}`;
+    fixture.state.browserBearer = pat;
     const fakeKey = "sk-sandbox-host-integration-key";
-    const login = await cli(["plugin", "login", "anyrouter", String(index)], `${fakeKey}\n`);
-    assert.match(login.stdout, /signed in to AnyRouter/);
-    const auth = await storedAuth(fixture);
-    assert.equal(auth.anyrouter.type, "api");
-    assert.equal(auth.anyrouter.key, fakeKey);
-    assert.deepEqual(auth.anyrouter.metadata ?? {}, {}, "Native model-Key login saves no extra prompt values");
+    await writeFile(fixture.authPath, JSON.stringify({ anyrouter: saveAccount({ mode: "access-token", site: "top", siteURL: "https://anyrouter.top", apiBase: "https://anyrouter.top/v1",
+      userId: "123", username: "alice", email: "alice@example.test", key: fakeKey, browserAccessToken: pat, loginGeneration: "synthetic-cli-pat" }) }));
     const quota = await cli(["quota", "anyrouter", "--json"]);
     const row = JSON.parse(quota.stdout).find(item => item.provider === "anyrouter");
-    assert.equal(row.plan, "API Key（仅推理）");
-    assert.equal(row.windows.find(window => window.name === "累计消耗").display, "$12.34");
-    assert.equal(fixture.requests.some(req => req.path === "/v1/dashboard/billing/usage"), true);
+    assert.equal(row.balance, "$24.691356");
+    assert.equal(fixture.requests.some(req => req.path === "/api/user/self" && req.headers.authorization === `Bearer ${pat}`), true);
 
     const beforeModelTest = fixture.requests.length;
     const tested = await cli(["provider", "test", "anyrouter", "gpt-6.1-sol"]);
@@ -368,9 +339,9 @@ test("isolated real Magpie CLI: verified Bun fence, plugin add/list, native-key 
     assert.equal(modelRequests[0].headers.authorization, `Bearer ${fakeKey}`);
     assert.equal(modelRequests[0].headers.cookie, undefined);
 
-    fixture.state.browserBearer = "cli-bearer-token";
-    await writeFile(fixture.authPath, JSON.stringify({ anyrouter: saveAccount({ mode: "github", site: "top", siteURL: "https://anyrouter.top", apiBase: "https://anyrouter.top/v1",
-      userId: "123", username: "alice", email: "alice@example.test", key: apiKey, browserAccessToken: "cli-bearer-token", loginGeneration: "synthetic-cli-bearer" }) }));
+    fixture.state.browserBearer = pat;
+    await writeFile(fixture.authPath, JSON.stringify({ anyrouter: saveAccount({ mode: "access-token", site: "top", siteURL: "https://anyrouter.top", apiBase: "https://anyrouter.top/v1",
+      userId: "123", username: "alice", email: "alice@example.test", key: apiKey, browserAccessToken: pat, loginGeneration: "synthetic-cli-pat" }) }));
     const bearerQuota = JSON.parse((await cli(["quota", "anyrouter", "--json"])).stdout).find(item => item.provider === "anyrouter");
     assert.equal(bearerQuota.balance, "$24.691356");
     assert.equal(bearerQuota.windows.find(window => window.name === "余额").balance, 24.691356);

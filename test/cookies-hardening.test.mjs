@@ -6,7 +6,8 @@ import { saveAccount, readAccount } from "../lib/accounts.mjs";
 const origin = "https://anyrouter.top", url = `${origin}/api/user/self`;
 const arg = "0123456789abcdef0123456789abcdef01234567";
 const known = `<script>var arg1='${arg}'; /* algorithm data only */</script>`;
-const account = () => ({ mode: "github", site: "top", siteURL: origin, userId: "123", session: "session=synthetic", headers: "" });
+const pat = `nap_${"SyntheticCookies".padEnd(43, "x")}`;
+const account = () => ({ mode: "access-token", site: "top", siteURL: origin, userId: "123", browserAccessToken: pat });
 
 test("the known arg1 vector is solved without executing remote JavaScript", () => {
   assert.equal(solveWafChallenge(known), "acw_sc__v2=d2c7186598ab1a508a4f6064e4fa746323ab17c6");
@@ -41,17 +42,6 @@ test("valid __Host prefix survives restore; malformed stored state never falls b
   const corrupted = structuredClone(saved);
   corrupted.jar.cookies[0].expires = "invalid-date";
   assert.throws(() => restoreSession({session:"session=old",sessionState:corrupted}), "invalid expiry is not permission for an immortal cookie");
-});
-test("a challenge GET cannot resurrect a server-deleted login cookie", async () => {
-  const seen = [];
-  const site = createSiteClient({fetchImpl:async (_, init) => {
-    seen.push(init.headers.get("cookie"));
-    return seen.length === 1 ? new Response(known,{headers:{"content-type":"text/html","set-cookie":"session=deleted; Max-Age=0; Path=/"}}) : Response.json({success:true,data:{turnstile_check:false}});
-  }});
-  await site.status(account());
-  assert.match(seen[0], /session=synthetic/);
-  assert.doesNotMatch(seen[1], /session=/);
-  assert.match(seen[1], /acw_sc__v2=/);
 });
 test("new credentials persist a generation but never a raw Cookie jar", () => {
   const auth=saveAccount({...account(),key:""});

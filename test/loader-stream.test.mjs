@@ -18,9 +18,10 @@ const json = (body, status = 200, headers = {}) => new Response(JSON.stringify(b
 
 const explain = (response, retryAfterSeconds) => explainResponse(response, { retryAfterSeconds });
 
+const pat = `nap_${"SyntheticPAT".padEnd(43, "x")}`;
 function account(extra = {}) {
   return saveAccount({
-    mode: "password",
+    mode: "access-token",
     site: "top",
     siteURL: "https://anyrouter.top",
     key: "sk-example",
@@ -31,7 +32,7 @@ function account(extra = {}) {
     session: "session=synthetic-site",
     accessToken: "",
     headers: "",
-    checkinEnabled: false,
+    browserAccessToken: pat,
     ...extra,
   });
 }

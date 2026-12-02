@@ -6,7 +6,8 @@ import { createSiteClient } from "../lib/site-client.mjs";
 import { readUsage } from "../lib/usage.mjs";
 
 const now = Date.parse("2026-11-26T04:00:00Z");
-const account = { mode: "github", site: "top", siteURL: "https://anyrouter.top", apiBase: "https://anyrouter.top/v1", userId: "123", browserAccessToken: "synthetic-comfort", key: "sk-synthetic-comfort", checkinEnabled: false, loginGeneration: "synthetic-comfort-login" };
+const pat = `nap_${"SyntheticComfort".padEnd(43, "x")}`;
+const account = { mode: "access-token", site: "top", siteURL: "https://anyrouter.top", apiBase: "https://anyrouter.top/v1", userId: "123", browserAccessToken: pat, key: "sk-synthetic-comfort", loginGeneration: "synthetic-comfort-login" };
 const json = data => Response.json({ success: true, data });
 const profile = () => json({ id: 123, username: "alice", quota: 1250000, used_quota: 2500000 });
 const logPage = (items, total) => json({ items, total, page: 1, page_size: 100 });
@@ -35,13 +36,13 @@ test("provider defaults to one balance request with no invented daily window", a
   assert.equal(result.error, undefined);
 });
 
-test("GUI daily-spend option is off by default and explicitly restores the daily window", async () => {
-  const h = await provider([profile(), oneRow()], { "site-today-spend": true });
-  const option = h.hooks.auth.options.find(o => o.key === "site-today-spend");
-  assert.ok(option); assert.equal(option.default, false);
+test("GUI daily-spend option defaults on and can be disabled", async () => {
+  const h = await provider([profile()], { "site-pat-today-spend": false });
+  const option = h.hooks.auth.options.find(o => o.key === "site-pat-today-spend");
+  assert.ok(option); assert.equal(option.default, true);
   const result = await h.hooks.auth.usage(h.getAuth);
-  assert.deepEqual(h.requests.map(r => r.path), ["/api/user/self", "/api/log/self"]);
-  assert.match(result.windows[2].display, /^\$0\.000002（消费日志汇总）（/);
+  assert.deepEqual(h.requests.map(r => r.path), ["/api/user/self"]);
+  assert.deepEqual(result.windows.map(w => w.name), ["累计消耗", "余额"]);
 });
 
 for (const [name, limited] of [
@@ -49,7 +50,7 @@ for (const [name, limited] of [
   ["Tengine HTTP403 rate limit", () => new Response("<html>blocked</html>", { status: 403, headers: { "x-tengine-error": "http_ratelimit" } })],
   ["rate-limit business error", () => Response.json({ success: false, message: "请求次数过多" })],
 ]) test(`${name} log failure stops without a partial daily window`, async () => {
-  const h = await provider([profile(), limited()], { "site-today-spend": true });
+  const h = await provider([profile(), limited()], { "site-pat-today-spend": true });
   const result = await h.hooks.auth.usage(h.getAuth);
   assert.deepEqual(h.requests.map(r => r.path), ["/api/user/self", "/api/log/self"]);
   assert.equal(result.balance, "$2.50");

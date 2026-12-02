@@ -4,7 +4,8 @@ import { saveAccount } from "../lib/accounts.mjs";
 import { createProvider } from "../lib/provider.mjs";
 
 const time = Date.parse("2026-11-26T04:00:00Z");
-const base = { mode: "github", site: "top", siteURL: "https://anyrouter.top", userId: "123", browserAccessToken: "synthetic-auto-bearer", key: "sk-synthetic-current", loginGeneration: "synthetic-auto-login" };
+const pat = `nap_${"SyntheticAuto".padEnd(43, "x")}`;
+const base = { mode: "access-token", site: "top", siteURL: "https://anyrouter.top", userId: "123", browserAccessToken: pat, key: "sk-synthetic-current", loginGeneration: "synthetic-auto-login" };
 
 test("GUI external sync is default-off with an explicit shared-key/device provenance warning", async () => {
   let auth = saveAccount({ ...base }, {}, time);
