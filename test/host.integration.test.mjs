@@ -111,8 +111,9 @@ test("installed host RPC: modern password login, Bearer quota/check-in, key impo
   const renewedUsage = (await rpc("usage", { provider: "anyrouter", account: accountName, proxy: "direct" })).result;
   assert.equal(renewedUsage.balance, "$24.691356");
   const renewalRequests = fixture.requests.slice(beforeRenew);
-  assert.deepEqual(renewalRequests.map(req => `${req.method} ${req.path}`), ["POST /api/user/auth/refresh", "GET /api/user/self", "GET /api/user/self", "GET /api/log/self"]);
+  assert.deepEqual(renewalRequests.map(req => `${req.method} ${req.path}`), ["GET /api/status", "POST /api/user/auth/refresh", "GET /api/user/self", "GET /api/user/self", "GET /api/log/self"]);
   assert.equal(renewalRequests[0].headers.authorization, undefined);
+  assert.equal(renewalRequests[1].headers.authorization, undefined);
   const renewedAuth = (await storedAuth(fixture))[accountName];
   assert.equal(readAccount(renewedAuth).loginRefresh.value, fixture.state.refreshToken);
   assert.notEqual(readAccount(renewedAuth).loginRefresh.value, state.loginRefresh.value);

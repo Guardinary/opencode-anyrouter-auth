@@ -62,7 +62,8 @@ test("default login exposes only browser, PAT and native Key in order", async ()
   assert.match(browser.label, /官网/);
   assert.match(pat.label, /PAT/);
   assert.match(key.label, /模型 API Key/);
-  assert.deepEqual(browser.prompts.map(prompt => prompt.key), ["modelKey", "usagePat"]);
+  assert.deepEqual(browser.prompts.map(prompt => prompt.key), ["loginFlow", "modelKey", "usagePat"]);
+  assert.deepEqual(browser.prompts[0].options.map(option => option.value), ["github", "linuxdo", "handoff"]);
   const modelKey = browser.prompts.find(prompt => prompt.key === "modelKey");
   assert.match(modelKey.message, /可选/);
   assert.equal(modelKey.validate(""), undefined);

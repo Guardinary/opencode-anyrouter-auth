@@ -13,8 +13,8 @@
 | 本站 Session 与 WAF Cookie | 官方 HTTPS 站点的账号／余额／签到请求，按精确 URL 作用域筛选 | 宿主账号 refresh 中的版本化 `sessionState` jar |
 | 本站密码 | 显式密码登录的单次认证 POST；只用于取得新版 Bearer | 不保存密码；旧记录中的密码仅可读取，不再用于签到恢复 |
 | 系统访问令牌（旧版） | 已停用：rc.52 返回 `ACCESS_TOKEN_LEGACY_RETIRED`；插件本地拒绝，不发送旧令牌或 `New-Api-User` | 同一宿主账号记录（只读迁移，不再用于站点请求） |
-| 新版 PAT／短期 Bearer | 官方 `GET /api/user/self` 与同一操作验证 UID 后的有界消费日志。仅短期登录 JWT 可在宿主签到操作中额外访问 `GET/POST /api/user/checkin`；绑定用量的 PAT 不调用签到或 Key 接口。单独的 PAT 导入只有明确选择时才读取本人一个已有完整 Key，不创建／修改／轮换 | 仅在本人 UID 验证成功后写入宿主账号 `refresh`；浏览器交接不导入刷新 Cookie，独立密码会话的 RT 单独存储 |
-| 密码登录取得的独立 RT | 仅官方 `POST /api/user/auth/refresh`，带本 SID 与 Origin，不带模型 Key 或 PAT；业务接口仍只用 JWT | 宿主 `refresh` 内的 `loginRefresh:{sid,value,expiresAt}`；绝对期限不会因使用延长 |
+| 新版 PAT／短期 Bearer | 官方 `GET /api/user/self` 与同一操作验证 UID 后的有界消费日志。仅短期登录 JWT 可在宿主签到操作中额外访问 `GET/POST /api/user/checkin`；绑定用量的 PAT 不调用签到或 Key 接口。单独的 PAT 导入只有明确选择时才读取本人一个已有完整 Key，不创建／修改／轮换 | 仅在本人 UID 验证成功后写入宿主账号 `refresh`；浏览器交接不导入刷新 Cookie，独立登录会话的 RT 单独存储 |
+| 独立登录取得的 RT | 仅官方 `POST /api/user/auth/refresh`，带本 SID 与 Origin，不带模型 Key 或 PAT；业务接口仍只用 JWT | 宿主 `refresh` 内的 `loginRefresh:{sid,value,expiresAt}`；绝对期限不会因使用延长 |
 | 模型 API Key | 官方 HTTPS origin 上允许的模型／模型列表／Key 账单接口 | 宿主原生 `key` 或 OAuth 记录的 `access` |
 | 浏览器客户端头 | 只限本站导入会话的账号请求 | 单独的 `siteHeaders` |
 | 自定义模型头 | 只限模型请求，不可覆盖受管认证、Cookie、Host、代理认证或长度字段 | 账号设置 |
@@ -35,6 +35,8 @@
 - 旧版本不一定理解新 jar。降级需在旧版本重新导入本站会话，不能拿旧 Cookie 覆盖一个已经过期／删除的登录态。
 
 ## 账号竞争与持久化
+
+OAuth 使用本机临时 Chromium 配置目录，不接管已有浏览器进程或调试端口。在本次创建的标签中，先拦截官网回调文档，再验证固定 origin/path、唯一 code/state 和本次 state；无效回调不完成登录。插件只向官方单次兑换有效 code，拒绝缺少独立 RT 或身份不符的响应。临时浏览器中登录页正常运行，插件不以 VM/eval 执行抓取的远端脚本；第三方凭据只由用户在页面输入，配置目录随本次浏览器关闭清理。
 
 [账号操作协调器](<lib/account-operations.mjs>)按站点 UID 排队。执行前、POST 前、保存前检查完整凭据快照，`loginGeneration` 区分同 UID 的新登录。
 

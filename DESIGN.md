@@ -31,7 +31,7 @@ magpie 负责账号文件、账号选择、路由／故障转移、并发上限�
 
 ## 2. 登录与已有 Key
 
-默认三个入口：官网登录交接与 PAT 用 OAuth 形状，原生模型 Key 用宿主 `api` 方法。高级插件选项 `legacyPasswordLogin` 可另启直接密码入口。密码／令牌返回 `method: auto`；官网交接（包括官网的 GitHub 和 LinuxDO 登录）返回 `method: code`，人工导入本站 `/api/user/self` 或个人仪表盘请求的 cURL，也可输入 Bearer JSON。仪表盘请求只用作 Bearer 来源，实际验证固定访问 `/api/user/self`；不导入其参数、Cookie 或其他客户端头，不主动刷新。旧 Cookie／UID 交接仍可被解析，但 rc.52 只接受 Bearer，不能用于站点请求；两套凭据不混发。
+默认三个入口：官网登录交接与 PAT 用 OAuth 形状，原生模型 Key 用宿主 `api` 方法。高级插件选项 `legacyPasswordLogin` 可另启直接密码入口。密码／令牌返回 `method: auto`；官网登录中 GitHub/LinuxDO 独立会话也用 `auto`，临时 Chromium 通过本地 CDP 管道在官网换码前截获回调。选择短期会话交接则用 `method: code`，人工导入本站 `/api/user/self` 或个人仪表盘 cURL/Bearer JSON。仪表盘请求只用作 Bearer 来源，实际验证固定访问 `/api/user/self`；不导入其参数、Cookie 或其他客户端头，不主动刷新。旧 Cookie／UID 交接仍可被解析，但 rc.52 只接受 Bearer，不能用于站点请求；两套凭据不混发。
 
 显式密码连接至多发送一次认证 POST。新版只有明确允许普通密码且不需要加密或 Turnstile 时才发送；MFA 转交浏览器，不重放。验证 AuthBundle 中的 UID 与官方 `self` 一致后保存短期 Bearer；密码登录可另保存从该响应取得的有效 RT、SID 与固定期限，不保存密码。浏览器交接依旧不接管刷新 Cookie。登录回调不调用签到接口，不把登录成功当作奖励到账证明。新版凭据不进入旧 Key 发现。仅显式选择的独立 PAT 导入可以按目标 ID 读取一把已有完整模型 Key。新增未配置模型 Key 的新版账号按 UID 与凭据类型取独立的站点账号名，避免被 Magpie 与同 UID 的推理账号合并。站点登录可绑定经同 UID 校验的用量 PAT，写在独立字段；它只替换查询使用的凭据，不更新旧会话 Cookie，也不作为签到或推理凭据。
 
@@ -55,11 +55,11 @@ usage／checkin 按站点 UID 串行执行。执行与 POST 前检查凭据快�
 
 队列只知道本插件自己的状态转换。**宿主 `auth.set` 是替换，不提供跨进程原子 CAS**；最后一次检查与写入之间仍存在外部竞争窗口。旧凭据没有 generation 且内容完全相同的 ABA 变化无法识别。新 jar 降级旧插件时可能需要重新导入会话，不应恢复旧失效 Cookie。
 
-业务读取不自动登录或签到。密码独立会话的 JWT 到期时可按需续期：旧 RT 先退役保存，再单次请求官方 refresh，验证新 SID、UID、完整凭据及 `self` 后保存。新期限不能超过旧绝对期限。网络不确定、取消和保存失败不重用旧 RT；调用方下次需重新登录。该保护仍不是跨进程锁。绑定 PAT 的查询不续期登录。
+业务读取不自动登录或签到。独立登录会话的 JWT 到期时可按需续期：旧 RT 先退役保存，再单次请求官方 refresh，验证新 SID、UID、完整凭据及 `self` 后保存。新期限不能超过旧绝对期限。网络不确定、取消和保存失败不重用旧 RT；调用方下次需重新登录。该保护仍不是跨进程锁。绑定 PAT 的查询不续期登录。
 
 ## 4. 签到与站点 HTTP
 
-登录不等于签到。新版 `auth.checkin` 对有效登录 JWT 先校验 `self` 的 UID，再读取 `/api/user/checkin`；仅在站点确认已开启且尚未签到时提交一次同路径 POST。PAT 不访问签到接口。只有显式密码登录的独立会话可在 JWT 到期后先续期；没有自动重登或跨路径签到 POST 回退。旧版 `sign_in` 与旧密码恢复已移除：非 Bearer 账号本地返回需要迁移的提示，不联网、不提交密码。
+登录不等于签到。新版 `auth.checkin` 对有效登录 JWT 先校验 `self` 的 UID，再读取 `/api/user/checkin`；仅在站点确认已开启且尚未签到时提交一次同路径 POST。PAT 不访问签到接口。密码和 OAuth 独立登录都可在 JWT 到期后先续期；没有自动重登或跨路径签到 POST 回退。旧版 `sign_in` 与旧密码恢复已移除：非 Bearer 账号本地返回需要迁移的提示，不联网、不提交密码。
 
 登录与签到 POST 均不重放。新版以站点确认的 `quota_awarded` 按 `quotaPerUnit` 换算，不把原始额度当美元。
 

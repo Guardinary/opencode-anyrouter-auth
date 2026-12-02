@@ -13,8 +13,8 @@ const bundle = exp => ({ access_token: jwt(exp), access_expires_at: exp, token_t
 const cookie = value => `new_api_refresh=${value}; Path=/api/user/auth; HttpOnly; SameSite=Strict; Max-Age=86400`;
 const loginExpiry = start / 1000 + 900;
 
-async function fixture({ renew, beforeSave, loginCookie = cookie(rt("a")), connectInputs = {}, magpie } = {}) {
-  let time = start, auth, rotations = 0;
+async function fixture({ renew, beforeSave, loginCookie = cookie(rt("a")), connectInputs = {}, magpie, warmFailure = false, expireDuringWarm = false } = {}) {
+  let time = start, auth, rotations = 0, bootstrapReads = 0;
   const paths = [], writes = [];
   let latestToken = jwt(loginExpiry);
   const hooks = await createProvider({ magpie, client: { auth: { set: async ({ body }) => {
@@ -25,7 +25,12 @@ async function fixture({ renew, beforeSave, loginCookie = cookie(rt("a")), conne
       const u = new URL(url);
       assert.equal(u.origin, "https://anyrouter.top");
       paths.push(`${init.method} ${u.pathname}`);
-      if (u.pathname === "/api/status") return json({ turnstile_check: false, password_login_enabled: true, password_login_encryption_enabled: false });
+      if (u.pathname === "/api/status") {
+        bootstrapReads++;
+        if (warmFailure && bootstrapReads === 2) throw Error("synthetic transient bootstrap failure");
+        if (expireDuringWarm && bootstrapReads === 2) time = start + 86400001;
+        return json({ turnstile_check: false, password_login_enabled: true, password_login_encryption_enabled: false });
+      }
       if (u.pathname === "/api/user/login") return json(bundle(loginExpiry), { "set-cookie": loginCookie });
       if (u.pathname === "/api/user/auth/refresh") {
         const generation = rotations++;
@@ -79,6 +84,21 @@ test("an uncertain rotation retires that generation without retrying it", async 
   assert.equal((await h.usage()).balance, undefined);
   assert.equal(h.rotations(), 1);
   assert.equal(readAccount(await h.getAuth()).loginRefresh, undefined);
+});
+
+test("failed read-only WAF bootstrap keeps the unused RT for a later attempt", async () => {
+  const h = await fixture({ warmFailure:true }); h.advance();
+  assert.equal((await h.usage()).balance, undefined);
+  assert.equal(h.rotations(), 0);
+  assert.equal(readAccount(await h.getAuth()).loginRefresh.value, rt("a"));
+  assert.equal((await h.usage()).balance, "$1.00");
+  assert.equal(h.rotations(), 1);
+});
+
+test("absolute session expiry during WAF bootstrap prevents RT dispatch", async () => {
+  const h = await fixture({ expireDuringWarm:true }); h.advance();
+  assert.equal((await h.usage()).balance, undefined);
+  assert.equal(h.rotations(), 0);
 });
 
 test("without durable retirement the refresh request is not sent", async () => {

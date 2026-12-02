@@ -42,7 +42,7 @@ magpie quota anyrouter --json
 
 | 入口 | 需要填写 | 签到能力 |
 | --- | --- | --- |
-| **在 AnyRouter 官网登录（推荐）** | 在官网选 GitHub、LinuxDO 等方式后粘贴会话；已有模型 Key 和绑定用量 PAT 均可选 | 有效登录 JWT 或旧版 Cookie 可签到 |
+| **在 AnyRouter 官网登录（推荐）** | 选择 GitHub/LinuxDO 独立可续期登录，或复制已有短期会话；模型 Key 和用量 PAT 均可选 | 有效登录 JWT 可签到，独立会话可按需续期 |
 | **PAT 连接** | 粘贴 `nap_` PAT，选择是否导入已有模型 Key；也可手填已有完整模型 Key | 不支持 |
 | **模型 API Key** | 只填已有完整模型 Key | 不支持 |
 
@@ -77,7 +77,11 @@ magpie quota anyrouter --json
 
 ### GitHub / LinuxDO / 浏览器会话
 
-在 [AnyRouter 登录页](<https://anyrouter.top/sign-in>) 完成浏览器登录。先打开 **F12 → 网络**，再刷新仪表盘或个人资料页，筛选 `self`。选择成功的 `GET /api/user/self`，或带有 `Authorization: Bearer` 的本站仪表盘请求 `GET /api/data/self`、`GET /api/data/flow/self`。网络列表里的 `self?start_timestamp=…` 不用改，右键 **复制为 cURL（bash）**，粘贴到 **本机 Magpie 的交接框**。插件不会重发统计请求，而是另请求 `/api/user/self` 核对账号。不要复制 `/api/user/auth/refresh`。
+在「官网登录」选择 **GitHub 登录（独立会话，可续期）** 或 **LinuxDO 登录（独立会话，可续期）**，插件会打开一个独立 Chrome/Edge 窗口。你在窗口完成第三方登录、验证码和授权后，插件会在官网自动换码前接收回调，自行兑换并验证账号，保存自己的 JWT 与 RT；窗口自动关闭。无需复制 cURL、不复制主浏览器的 Cookie，也不保存第三方密码。刷新与密码独立会话使用相同的[按需续期规则](<#账号密码>)。
+
+本机需已安装兼容 Chromium 的浏览器，插件不会自动安装。默认查找 Chrome（Windows 也查找 Edge）；可用插件参数 `oauthBrowserPath` 指定绝对可执行文件路径。浏览器运行在 **Magpie 所在机器**，远程或 Docker 部署如果无法看到该窗口，请使用下面的短期交接方式或 PAT。浏览器和 Magpie 的网络出口应一致；插件不修改系统代理。每次登录用自己的临时目录和本地 CDP 管道，不开放调试端口，结束/取消/超时只关闭并清理这一临时浏览器，不关闭你的主浏览器。已有短期会话不能凭空转换成可续期会话，需要重新连接一次。宿主异常退出时，临时窗口或目录可能未及时清理；下次登录仍创建新目录，不复用遗留凭据。
+
+如果选择 **复制已有浏览器会话（短期，不续期）**，在 [AnyRouter 登录页](<https://anyrouter.top/sign-in>) 完成浏览器登录。先打开 **F12 → 网络**，再刷新仪表盘或个人资料页，筛选 `self`。选择成功的 `GET /api/user/self`，或带有 `Authorization: Bearer` 的本站仪表盘请求 `GET /api/data/self`、`GET /api/data/flow/self`。网络列表里的 `self?start_timestamp=…` 不用改，右键 **复制为 cURL（bash）**，粘贴到 **本机 Magpie 的交接框**。插件不会重发统计请求，而是另请求 `/api/user/self` 核对账号。不要复制 `/api/user/auth/refresh`。
 
 也可以在请求的「请求头」里找到 `Authorization`，把完整的 `Bearer …` 值填入以下 JSON 后粘贴到本机交接框（`userId` 可省略）：
 
@@ -87,7 +91,7 @@ magpie quota anyrouter --json
 
 - 新版只导入短期 Bearer，由服务端核对 UID，**不导入浏览器 Cookie、不自动刷新**。到期后停止以该 JWT 查询或签到；若已绑定 PAT，读额度不受 JWT 到期影响。需要更新签到会话时，从浏览器重新复制成功的 `self` 请求。旧格式 `{cookie,userId}` 仍会被解析，但 rc.52 只接受 Bearer，旧 Cookie 不能转换成新版 Bearer。
 - 新版支持余额、累计消耗、可选的今日消耗与[无模型 Key 账号的站外同步](<#站外用量同步显式开启>)，不使用旧 Key 发现接口。需要推理时，在授权表单另填已有完整模型 Key；只填 Key ID 不够。若只需要推理，可使用独立的「模型 API Key」入口。
-- 插件只解析文本，不执行 cURL、shell 命令或远程脚本；站点凭据和浏览器客户端头不进入模型请求。
+- 会话交接只解析文本，不执行 cURL 或 shell。OAuth 临时浏览器正常加载登录页；插件不会从页面提取并执行远端脚本。站点凭据和浏览器客户端头不进入模型请求。
 
 **导出等同于登录凭据，不要发到聊天、Issue、公开日志或仓库。**
 
@@ -95,7 +99,7 @@ magpie quota anyrouter --json
 
 **登录不等于签到。** 在 Magpie 的「设置 → 额度」开启签到后，宿主调用 `auth.checkin`；登录、查余额和同步不会代签到，也不会根据余额变化推断奖励到账。
 
-- **新版控制台**：需要尚未过期的浏览器登录 JWT（通过成功的 `self` 请求交接，或由显式密码登录取得）。先核对 `/api/user/self`，再读 `/api/user/checkin`，只有站点确认开放且尚未签到时，才向同路径提交一次签到。已签到不再提交；PAT 和模型 Key 都不能签到。浏览器交接的 JWT 过期时需更新会话；密码登录取得的独立 RT 可在签到前续期。需要验证码时仍交给用户，插件不自动重登。
+- **新版控制台**：需要尚未过期的浏览器登录 JWT（通过成功的 `self` 请求交接，或由显式密码登录取得）。先核对 `/api/user/self`，再读 `/api/user/checkin`，只有站点确认开放且尚未签到时，才向同路径提交一次签到。已签到不再提交；PAT 和模型 Key 都不能签到。浏览器交接的 JWT 过期时需更新会话；密码或 OAuth 登录取得的独立 RT 可在签到前续期。需要验证码时仍交给用户，插件不自动重登。
 - **旧版会话／系统令牌：** 已随 rc.52 收紧移除：不再发送旧 `sign_in`、旧 Cookie 或旧系统令牌请求。旧账号记录仍可被读取，但签到和站点读取会本地返回需要迁移的提示，不伪造奖励、不重登、不联网。请改用浏览器登录 JWT。
 - 每次 POST 都不重放，包括密码认证 POST；返回挑战或故障也不重发同一个 POST。
 - 只读 GET 遇到唯一、已知的 40-hex `arg1` 时做本地排列／XOR 计算，并最多重试一次。未知挑战和 CAPTCHA 交还浏览器，**从不执行 HTML 中的 JavaScript**。
