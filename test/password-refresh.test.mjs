@@ -13,7 +13,7 @@ const bundle = exp => ({ access_token: jwt(exp), access_expires_at: exp, token_t
 const cookie = value => `new_api_refresh=${value}; Path=/api/user/auth; HttpOnly; SameSite=Strict; Max-Age=86400`;
 const loginExpiry = start / 1000 + 900;
 
-async function fixture({ renew, beforeSave, loginCookie = cookie(rt("a")), connectInputs = {}, magpie, warmFailure = false, expireDuringWarm = false } = {}) {
+async function fixture({ renew, beforeSave, loginCookie = cookie(rt("a")), connectInputs = {}, magpie, warmFailure = false, expireDuringWarm = false, loginMustFail = false } = {}) {
   let time = start, auth, rotations = 0, bootstrapReads = 0;
   const paths = [], writes = [];
   let latestToken = jwt(loginExpiry);
@@ -51,7 +51,9 @@ async function fixture({ renew, beforeSave, loginCookie = cookie(rt("a")), conne
     },
   });
   const flow = await hooks.auth.methods[0].authorize({ username: "synthetic-user", password: "synthetic-site-password", modelKey: "sk-synthetic-key", ...connectInputs });
-  const conn = await flow.callback(); assert.equal(conn.type, "success", conn.error);
+  const conn = await flow.callback();
+  if (loginMustFail) return { loginError: conn, paths, writes, rotations: () => rotations };
+  assert.equal(conn.type, "success", conn.error);
   auth = { ...conn, type: "oauth" };
   const getAuth = async () => auth;
   return { getAuth, paths, writes, replace: value => { auth = value; }, advance: (ms = 900000) => { time += ms; },
@@ -204,11 +206,11 @@ test("disabled external sync and today's confirmed check-in do not wake up a ref
   assert.equal(h.rotations(), 0);
 });
 
-test("invalid refresh-cookie scope leaves a short-lived password login without refresh", async () => {
+test("invalid or missing refresh-cookie scope fails password login without retrying", async () => {
   for (const loginCookie of [cookie(rt("a")).replace("Path=/api/user/auth", "Path=/"), cookie(rt("a")) + "; Domain=example.com", cookie(rt("a")).replace("HttpOnly;", ""), cookie(rt("a")).replace("SameSite=Strict", "SameSite=Lax"), cookie(rt("a")).replace("Max-Age=86400", "Max-Age=0"), `${cookie(rt("a"))}, ${cookie(rt("b"))}`]) {
-    const h = await fixture({ loginCookie });
-    assert.equal(readAccount(await h.getAuth()).loginRefresh, undefined);
-    h.advance(); assert.match((await h.usage()).error, /过期/);
+    const h = await fixture({ loginCookie, loginMustFail: true });
+    assert.equal(h.loginError.type, "failed");
+    assert.match(h.loginError.error, /续期会话/);
     assert.equal(h.rotations(), 0);
   }
 });

@@ -5,11 +5,13 @@ import { readAccount, saveAccount } from "../lib/accounts.mjs";
 
 const origin = "https://anyrouter.top";
 const now = Date.parse("2026-11-29T12:00:00Z"), expiry = now / 1000 + 900;
-const token = `eyJhbGciOiJIUzI1NiJ9.${Buffer.from(JSON.stringify({ exp: expiry })).toString("base64url")}.synthetic-signature`;
+const sid = "11111111-2222-4333-8444-555555555555";
+const refreshToken = `${sid}.${"a".repeat(64)}`;
+const token = `eyJhbGciOiJIUzI1NiJ9.${Buffer.from(JSON.stringify({ exp: expiry, sid, sub: "41" })).toString("base64url")}.synthetic-signature`;
 const user = { id: 41, username: "synthetic-user", quota: 500000, used_quota: 0 };
 const inputs = { username: "synthetic-user", password: "synthetic-password", savePassword: "yes" };
 const flags = { turnstile_check: false, password_login_enabled: true, password_login_encryption_enabled: false };
-const bundle = { access_token: token, token_type: "Bearer", access_expires_at: expiry, user };
+const bundle = { access_token: token, token_type: "Bearer", access_expires_at: expiry, user, session: { sid, expires_at: now / 1000 + 86400 } };
 const json = (data, headers) => Response.json({ success: true, data }, { headers });
 async function harness({ status = flags, login = bundle, profile = user, legacyUnauthorized = false } = {}) {
   const requests = [];
@@ -19,7 +21,7 @@ async function harness({ status = flags, login = bundle, profile = user, legacyU
     if (path === "/api/status") return json(status);
     if (path === "/api/user/login") {
       assert.deepEqual(JSON.parse(init.body), { username: inputs.username, password: inputs.password });
-      return json(login, { "set-cookie": "synthetic_refresh=never-persist; Path=/api/user/auth; HttpOnly; Secure" });
+      return json(login, { "set-cookie": `new_api_refresh=${refreshToken}; Path=/api/user/auth; HttpOnly; SameSite=Strict; Max-Age=86400` });
     }
     assert.equal(path, "/api/user/self");
     if (legacyUnauthorized) return Response.json({ success: false, message: "未登录" }, { status: 401 });

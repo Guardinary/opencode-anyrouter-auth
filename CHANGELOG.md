@@ -4,6 +4,7 @@
 
 ## [Unreleased]
 
+- 密码、LinuxDO、GitHub 三种登录统一以取得 RT 为成功条件；密码登录缺少有效 `new_api_refresh`/SID 时直接失败，不再保留短期会话。
 - 登录菜单改为五个独立入口：AnyRouter 账号密码、LinuxDO 登录、GitHub 登录、PAT 连接、模型 API Key。密码登录不再需要 `legacyPasswordLogin` 开关，始终显示；GitHub/LinuxDO 继续使用独立临时浏览器与 RT 续期。
 - 移除不可达的自定义请求头与账户附属字段：删除 `customHeaders`/`inferenceHeaders` 的 `account.headers` 覆盖、`accountFromInputs` 的 `inputs.headers`、账户 `label` 与账户级 `retryAfterSeconds` 的读取/持久化；这些旧字段在旧扁平记录中按下线格式拒绝。原生 `type:"api"` 模型 Key、OAuth/PAT/密码登录、签到与 `send-codex-headers`/`claude-code-compat` 兼容头不变。
 - 移除剩余 legacy 字段回退与死 metadata 兼容：`type:"api"` 仅保留原生 `auth.key`，不再从 top-level/metadata 读取 `username/password/session/accessToken/endpoint/apiEndpoint/site/siteURL/siteHeaders/headers/email`；删除账户 `accessToken`、已保存 `password`、`endpoint`/`apiEndpoint`(`apiEndpointChoice`/`API_ENDPOINTS`)、`siteHeaders`(`safeSiteHeaders`/`SITE_HEADER_NAMES`)、`siteChoice` 与 `credentialSnapshot` 旧字段哈希。旧扁平/metadata 记录读取时本地报「已下线的旧格式」、零网络，不静默转空账号。原生模型 Key、OAuth/PAT/密码登录与签到不变。
