@@ -6,7 +6,7 @@ import { startOAuthBrowser } from "../../lib/oauth-browser.mjs";
 
 const state = "synthetic-offline-browser-state-1234567890";
 const callback = `https://anyrouter.top/oauth/linuxdo?code=synthetic-offline-code&state=${state}`;
-let child, session, completeLoad, pending = "";
+let child, session, completeLoad, pending = "", syntheticDocument = false;
 const loaded = new Promise(resolve => { completeLoad = resolve; });
 const launch = (binary, args, options) => {
   child = spawn(binary, [...args, "--headless=new", "--disable-background-networking", "--disable-component-update", "--disable-sync", "--host-resolver-rules=MAP * ~NOTFOUND"], options);
@@ -25,7 +25,10 @@ const launch = (binary, args, options) => {
     pending += bytes.toString(); let at;
     while ((at = pending.indexOf("\0")) >= 0) {
       const message = JSON.parse(pending.slice(0, at)); pending = pending.slice(at + 1);
-      if (message.method === "Page.loadEventFired") completeLoad();
+      if (message.sessionId === session && message.method === "Page.frameNavigated") {
+        syntheticDocument = message.params.frame.url.startsWith("data:text/html,");
+      }
+      if (message.sessionId === session && syntheticDocument && message.method === "Page.loadEventFired") completeLoad();
     }
   });
   return child;

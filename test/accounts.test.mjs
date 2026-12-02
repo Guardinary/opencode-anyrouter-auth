@@ -10,6 +10,7 @@ import {
   protocolBase,
   readAccount,
   saveAccount,
+  patchAccountAuth,
   withSiteIdentity
 } from "../lib/accounts.mjs";
 
@@ -144,6 +145,22 @@ test("session refresh preserves both corrected and legacy native names until an 
     assert.equal(JSON.parse(refreshed.refresh).sessionState, undefined, "no Cookie state is persisted");
     assert.equal(JSON.stringify(original), before);
   }
+});
+
+test("business saves cannot reintroduce retired OAuth fields from the previous record", () => {
+  const original = saveAccount(account({ mode: "github" }));
+  const stale = { siteHeaders: { cookie: "synthetic-retired-cookie" }, endpoint: "https://retired.example/v1", apiEndpoint: "retired", headers: "synthetic-old-headers", label: "old", retryAfterSeconds: 99 };
+  original.refresh = JSON.stringify({ ...JSON.parse(original.refresh), ...stale, futureSetting: { enabled: true } });
+  original.metadata = { unrelated: "host-setting" };
+  original.accountId = "kept-account-name";
+  const before = JSON.stringify(original);
+  const patched = patchAccountAuth(original, { lastCheckinDay: "2026-12-02" });
+  for (const name of Object.keys(stale)) assert.equal(Object.hasOwn(JSON.parse(patched.refresh), name), false, name);
+  assert.deepEqual(JSON.parse(patched.refresh).futureSetting, { enabled: true });
+  assert.deepEqual(patched.metadata, original.metadata);
+  assert.equal(patched.accountId, original.accountId);
+  assert.equal(patched.access, original.access);
+  assert.equal(JSON.stringify(original), before);
 });
 
 test("legacy API metadata records are rejected and never leak remark fields", () => {

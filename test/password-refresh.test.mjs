@@ -13,12 +13,12 @@ const bundle = exp => ({ access_token: jwt(exp), access_expires_at: exp, token_t
 const cookie = value => `new_api_refresh=${value}; Path=/api/user/auth; HttpOnly; SameSite=Strict; Max-Age=86400`;
 const loginExpiry = start / 1000 + 900;
 
-async function fixture({ renew, beforeSave, loginCookie = cookie(rt("a")), connectInputs = {}, magpie, warmFailure = false, expireDuringWarm = false, loginMustFail = false } = {}) {
+async function fixture({ renew, beforeSave, loginCookie = cookie(rt("a")), connectInputs = {}, magpie, warmFailure = false, expireDuringWarm = false, loginMustFail = false, loginSelfDelayMs = 0 } = {}) {
   let time = start, auth, rotations = 0, bootstrapReads = 0;
   const paths = [], writes = [];
   let latestToken = jwt(loginExpiry);
   const hooks = await createProvider({ magpie, client: { auth: { set: async ({ body }) => {
-    beforeSave?.(body, writes.length); auth = body; writes.push(body);
+    beforeSave?.(body, writes.length, ms => { time += ms; }); auth = body; writes.push(body);
   } } } }, {}, {
     now: () => time,
     async fetchImpl(url, init) {
@@ -47,6 +47,7 @@ async function fixture({ renew, beforeSave, loginCookie = cookie(rt("a")), conne
       assert.ok([`Bearer ${latestToken}`, connectInputs.usagePat && `Bearer ${connectInputs.usagePat}`].filter(Boolean).includes(init.headers.get("authorization")));
       if (u.pathname === "/api/user/checkin") return json({ enabled: true, stats: { checked_in_today: true } });
       assert.equal(u.pathname, "/api/user/self");
+      if (!auth) time += loginSelfDelayMs;
       return json(user);
     },
   });
@@ -101,6 +102,30 @@ test("absolute session expiry during WAF bootstrap prevents RT dispatch", async 
   const h = await fixture({ expireDuringWarm:true }); h.advance();
   assert.equal((await h.usage()).balance, undefined);
   assert.equal(h.rotations(), 0);
+});
+
+test("password RT expiring during self verification cannot be saved as a successful login", async () => {
+  const h = await fixture({ loginCookie: cookie(rt("a")).replace("Max-Age=86400", "Max-Age=1"), loginSelfDelayMs: 1000, loginMustFail: true });
+  assert.equal(h.loginError.type, "failed");
+  assert.match(h.loginError.error, /续期|过期/);
+  assert.equal(h.writes.length, 0);
+});
+
+test("bound PAT verification cannot turn an expired login RT into success", async () => {
+  const h = await fixture({ loginCookie: cookie(rt("a")).replace("Max-Age=86400", "Max-Age=2"), loginSelfDelayMs: 1000,
+    connectInputs: { usagePat: `nap_${"SyntheticFinishBinding".padEnd(43, "x")}` }, loginMustFail: true });
+  assert.equal(h.loginError.type, "failed");
+  assert.match(h.loginError.error, /续期|过期/);
+  assert.equal(h.paths.filter(p => p === "GET /api/user/self").length, 2);
+  assert.equal(h.writes.length, 0);
+});
+
+test("RT expiring during durable retirement is not dispatched", async () => {
+  const h = await fixture({ beforeSave: (_body, count, advance) => { if (count === 0) advance(86400000); } });
+  h.advance();
+  assert.match((await h.usage()).error, /会话已过期/);
+  assert.equal(h.rotations(), 0);
+  assert.equal(readAccount(await h.getAuth()).loginRefresh, undefined);
 });
 
 test("without durable retirement the refresh request is not sent", async () => {

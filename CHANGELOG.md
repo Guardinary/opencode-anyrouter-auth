@@ -4,14 +4,15 @@
 
 ## [Unreleased]
 
+- 修复 OAuth CDP 写管道断连导致未处理异常的问题；登录核验结束和刷新请求发送前重新检查 RT 有效期，过期不报成功或发请求。业务保存不再回灌已移除的 `siteHeaders`/`endpoint`/`apiEndpoint` 字段。
 - 密码、LinuxDO、GitHub 三种登录统一以取得 RT 为成功条件；密码登录缺少有效 `new_api_refresh`/SID 时直接失败，不再保留短期会话。
 - 登录菜单改为五个独立入口：AnyRouter 账号密码、LinuxDO 登录、GitHub 登录、PAT 连接、模型 API Key。密码登录不再需要 `legacyPasswordLogin` 开关，始终显示；GitHub/LinuxDO 继续使用独立临时浏览器与 RT 续期。
-- 移除不可达的自定义请求头与账户附属字段：删除 `customHeaders`/`inferenceHeaders` 的 `account.headers` 覆盖、`accountFromInputs` 的 `inputs.headers`、账户 `label` 与账户级 `retryAfterSeconds` 的读取/持久化；这些旧字段在旧扁平记录中按下线格式拒绝。原生 `type:"api"` 模型 Key、OAuth/PAT/密码登录、签到与 `send-codex-headers`/`claude-code-compat` 兼容头不变。
+- 移除账户级自定义请求头与账户附属字段：删除 `customHeaders`/`inferenceHeaders` 的 `account.headers` 覆盖、`accountFromInputs` 的 `inputs.headers`、账户 `label` 与账户级 `retryAfterSeconds` 的读取/持久化；这些旧字段在旧扁平记录中按下线格式拒绝。原生 `type:"api"` 模型 Key、OAuth/PAT/密码登录、签到与 `send-codex-headers`/`claude-code-compat` 兼容头不变。
 - 移除剩余 legacy 字段回退与死 metadata 兼容：`type:"api"` 仅保留原生 `auth.key`，不再从 top-level/metadata 读取 `username/password/session/accessToken/endpoint/apiEndpoint/site/siteURL/siteHeaders/headers/email`；删除账户 `accessToken`、已保存 `password`、`endpoint`/`apiEndpoint`(`apiEndpointChoice`/`API_ENDPOINTS`)、`siteHeaders`(`safeSiteHeaders`/`SITE_HEADER_NAMES`)、`siteChoice` 与 `credentialSnapshot` 旧字段哈希。旧扁平/metadata 记录读取时本地报「已下线的旧格式」、零网络，不静默转空账号。原生模型 Key、OAuth/PAT/密码登录与签到不变。
 
 - 彻底下线旧版 `session`/`legacy-session` 账号模式与本站 Cookie 持久化：宿主 `refresh` 不再写 `sessionState`，旧这类记录（含仅有 session/cookie 的扁平记录）读取时本地返回重新登录提示、不联网、不静默转空账号。OAuth 握手期的 WAF/edge Cookie 改为纯内存临时状态，GitHub/LinuxDO OAuth+RT、PAT、模型 Key、密码登录与签到行为不变。
 
-- 移除「复制已有浏览器会话（短期，不续期）」交接入口：删除 `loginFlow=handoff` 选项、`method:code` 的人工 cURL/Bearer JSON 与旧 `{cookie,userId}` 粘贴路径及其解析运行时。官网登录只保留 GitHub/LinuxDO 独立可续期会话，另可用 PAT、密码（可选）或模型 API Key。旧账号记录仍可被读取，但站点读写与签到会本地返回迁移提示、不联网、不伪造成功；现代 OAuth／PAT／模型 Key／密码登录／签到行为不变。
+- 移除「复制已有浏览器会话（短期，不续期）」交接入口：删除 `loginFlow=handoff` 选项、`method:code` 的人工 cURL/Bearer JSON 与旧 `{cookie,userId}` 粘贴路径及其解析运行时。改用独立可续期的 GitHub/LinuxDO 或密码登录，另可用 PAT 或模型 API Key。旧 `session`/`legacy-session` 账号不再支持；升级需重新连接，不自动改写宿主记录。
 - 官网登录增加 GitHub/LinuxDO 独立可续期会话选项：临时 Chrome/Edge 窗口在官网自动换码前截获回调，插件校验 state 并单次兑换自己的 JWT/RT，不复制主浏览器登录凭据。仅使用已安装浏览器，不自动安装依赖；远程无可见浏览器的部署可继续用 PAT。
 - 密码登录可保留自己创建的独立续期会话：JWT 到期后按需使用官方 refresh 接口，保存轮换后的 RT，不保存密码，也不接管主浏览器 Cookie。绑定 PAT 的用量查询不消耗登录 RT；网络不确定或保存失败不重用旧 RT，需重新登录。模型 Key 不受影响。
 

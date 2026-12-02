@@ -81,6 +81,20 @@ test("cancellation closes only the owned browser and rejects the pending callbac
   assert.equal(h.child.exitCode, 0);
 });
 
+test("write-pipe EPIPE fails only its OAuth flow and closes the owned browser", async () => {
+  const h = await fixture();
+  try {
+    const rejected = assert.rejects(h.flow.callback, /连接/);
+    assert.doesNotThrow(() => h.child.stdio[3].emit("error", Object.assign(Error("synthetic broken pipe"), { code: "EPIPE" })));
+    await rejected;
+    await h.flow.close();
+    assert.notEqual(h.child.exitCode, null);
+    const other = await fixture();
+    try { other.emit(callbackURL); assert.equal(await other.flow.callback, callbackURL); }
+    finally { await other.flow.close(); }
+  } finally { await h.flow.close(); }
+});
+
 test("a process exit before callback is an explicit login failure", async () => {
   const h = await fixture();
   try {

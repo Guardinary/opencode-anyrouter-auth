@@ -12,7 +12,7 @@ const bundle = expiry => ({ access_token:token(expiry),access_expires_at:expiry,
 const cookie = value => `new_api_refresh=${rt(value)}; Path=/api/user/auth; HttpOnly; SameSite=Strict; Max-Age=86400`;
 const json = (data,headers) => Response.json({success:true,data},{headers});
 
-async function fixture(provider,{ callback,loginBundle,beforeCallback }={}) {
+async function fixture(provider,{ callback,loginBundle,beforeCallback,selfDelayMs=0,loginCookie=cookie("a") }={}) {
   let auth,time=start,closed=0,renewed=false;
   const requests=[],browserURLs=[];
   const hooks=await createProvider({client:{auth:{set:async({body})=>{auth=body;}}}}, {}, {
@@ -29,12 +29,12 @@ async function fixture(provider,{ callback,loginBundle,beforeCallback }={}) {
       const u=new URL(url);assert.equal(u.origin,"https://anyrouter.top");assert.equal(init.redirect,"manual");requests.push([init.method,u.pathname]);
       if(u.pathname==="/api/status")return json({github_oauth:true,linuxdo_oauth:true,github_client_id:"synthetic-github-client",linuxdo_client_id:"synthetic-linuxdo-client"});
       if(u.pathname==="/api/oauth/state"){assert.deepEqual(JSON.parse(init.body),{provider,intent:"login"});return json({flow_token:state,expires_at:start/1000+600});}
-      if(u.pathname===`/api/oauth/${provider}`){assert.equal(init.method,"GET");assert.equal(u.searchParams.get("code"),"synthetic-code");assert.equal(u.searchParams.get("state"),state);return json(loginBundle??bundle(start/1000+900),{"set-cookie":cookie("a")});}
+      if(u.pathname===`/api/oauth/${provider}`){assert.equal(init.method,"GET");assert.equal(u.searchParams.get("code"),"synthetic-code");assert.equal(u.searchParams.get("state"),state);return json(loginBundle??bundle(start/1000+900),{"set-cookie":loginCookie});}
       if(u.pathname==="/api/user/auth/refresh"){
         assert.equal(init.method,"POST");assert.equal(init.headers.get("authorization"),null);assert.equal(init.headers.get("cookie"),`new_api_refresh=${rt("a")}`);
         renewed=true;return json(bundle(time/1000+900),{"set-cookie":cookie("b")});
       }
-      assert.equal(u.pathname,"/api/user/self");assert.equal(init.headers.get("cookie"),null);assert.equal(init.headers.get("authorization"),`Bearer ${token(renewed?time/1000+900:start/1000+900)}`);return json(user);
+      assert.equal(u.pathname,"/api/user/self");assert.equal(init.headers.get("cookie"),null);assert.equal(init.headers.get("authorization"),`Bearer ${token(renewed?time/1000+900:start/1000+900)}`);time+=selfDelayMs;return json(user);
     },
   });
   const flow=await hooks.auth.methods[provider === "github" ? 2 : 1].authorize({modelKey:"sk-synthetic-model"});
@@ -67,6 +67,14 @@ test("verification or incomplete auth bundle is not turned into a renewable logi
 test("five login methods are exposed without a password control switch",async()=>{
   const hooks=await createProvider({}, {}, {fetchImpl:()=>assert.fail("no network")});
   assert.deepEqual(hooks.auth.methods.map(m=>m.label),["AnyRouter 账号密码","LinuxDO 登录","GitHub 登录","PAT 连接","AnyRouter 模型 API Key（仅推理）"]);
+});
+
+for (const provider of ["github", "linuxdo"]) test(`${provider} RT must still be usable after self verification`, async () => {
+  const h = await fixture(provider, { selfDelayMs: 1000, loginCookie: cookie("a").replace("Max-Age=86400", "Max-Age=1") });
+  assert.equal(h.result.type, "failed");
+  assert.equal(h.getAuth(), undefined);
+  assert.equal(h.closed(), 1);
+  assert.match(h.result.error, /续期|过期/);
 });
 
 test("an expired authorization flow is not exchanged",async()=>{
