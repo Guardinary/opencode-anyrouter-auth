@@ -26,7 +26,7 @@ async function fixture(send, { daily, nonPatDaily = false } = {}) {
     },
   });
   return { hooks, requests, async login(inputs) {
-    const flow = await hooks.auth.methods[1].authorize(inputs);
+    const flow = await hooks.auth.methods[3].authorize(inputs);
     return typeof flow.callback === "function" ? flow.callback() : flow;
   } };
 }
@@ -112,7 +112,7 @@ test("malformed modern PAT, absent legacy UID and PAT used as a model key fail w
 test("a retired opaque legacy token is rejected locally with PAT migration guidance", async () => {
   let requests = 0;
   const hooks = await createProvider({}, {}, { fetchImpl: async () => { requests++; return reply({}); } });
-  const flow = await hooks.auth.methods[1].authorize({ accessToken: "synthetic-legacy", userId: "41" });
+  const flow = await hooks.auth.methods[3].authorize({ accessToken: "synthetic-legacy", userId: "41" });
   assert.equal(flow.type, "failed");
   assert.match(flow.error, /旧版系统令牌|PAT/);
   assert.equal(flow.error.includes("synthetic-legacy"), false);

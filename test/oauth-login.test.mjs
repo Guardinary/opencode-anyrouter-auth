@@ -37,7 +37,7 @@ async function fixture(provider,{ callback,loginBundle,beforeCallback }={}) {
       assert.equal(u.pathname,"/api/user/self");assert.equal(init.headers.get("cookie"),null);assert.equal(init.headers.get("authorization"),`Bearer ${token(renewed?time/1000+900:start/1000+900)}`);return json(user);
     },
   });
-  const flow=await hooks.auth.methods[0].authorize({loginFlow:provider,modelKey:"sk-synthetic-model"});
+  const flow=await hooks.auth.methods[provider === "github" ? 2 : 1].authorize({modelKey:"sk-synthetic-model"});
   beforeCallback?.(()=>{time+=601000;});
   const result=await flow.callback();if(result.type==="success")auth={...result,type:"oauth"};
   return { result,requests,browserURLs,closed:()=>closed,advance:()=>{time+=900000;},getAuth:()=>auth,usage:()=>hooks.auth.usage(async()=>auth) };
@@ -64,9 +64,9 @@ test("verification or incomplete auth bundle is not turned into a renewable logi
   }
 });
 
-test("an invalid website-login choice cannot start any request",async()=>{
+test("five login methods are exposed without a password control switch",async()=>{
   const hooks=await createProvider({}, {}, {fetchImpl:()=>assert.fail("no network")});
-  assert.equal((await hooks.auth.methods[0].authorize({loginFlow:"unknown"})).type,"failed");
+  assert.deepEqual(hooks.auth.methods.map(m=>m.label),["AnyRouter 账号密码","LinuxDO 登录","GitHub 登录","PAT 连接","AnyRouter 模型 API Key（仅推理）"]);
 });
 
 test("an expired authorization flow is not exchanged",async()=>{

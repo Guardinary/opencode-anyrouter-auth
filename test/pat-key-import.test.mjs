@@ -25,7 +25,7 @@ async function connect(steps, extra = {}) {
     assert.ok(response, 'unexpected request');
     return response;
   } });
-  const flow = await hooks.auth.methods[1].authorize({ accessToken: pat, importModelKey: 'yes', ...extra });
+  const flow = await hooks.auth.methods[3].authorize({ accessToken: pat, importModelKey: 'yes', ...extra });
   return { result: typeof flow.callback === 'function' ? await flow.callback() : flow, requests };
 }
 const discover = 'GET /api/token/?p=1&page_size=100';

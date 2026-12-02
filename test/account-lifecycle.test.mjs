@@ -24,7 +24,7 @@ async function harness(steps, { extra = {}, saveError = false } = {}) {
     writes.push(body);
     if (saveError) throw new Error("synthetic storage failure");
     auth = body;
-  } } } }, { legacyPasswordLogin: true }, { now: () => time, fetchImpl: async (url, init) => {
+  } } } }, {}, { now: () => time, fetchImpl: async (url, init) => {
     calls.push({ url: String(url), init });
     const step = steps.shift();
     assert.ok(step, `unexpected request: ${new URL(String(url)).pathname}`);

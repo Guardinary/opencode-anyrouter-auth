@@ -13,7 +13,7 @@ const bundle = { access_token: token, token_type: "Bearer", access_expires_at: e
 const json = (data, headers) => Response.json({ success: true, data }, { headers });
 async function harness({ status = flags, login = bundle, profile = user, legacyUnauthorized = false } = {}) {
   const requests = [];
-  const hooks = await createProvider({}, { legacyPasswordLogin: true }, { now: () => now, fetchImpl: async (url, init) => {
+  const hooks = await createProvider({}, {}, { now: () => now, fetchImpl: async (url, init) => {
     const path = new URL(url).pathname; requests.push([path, init.method]);
     assert.equal(init.redirect, "manual");
     if (path === "/api/status") return json(status);
@@ -28,7 +28,7 @@ async function harness({ status = flags, login = bundle, profile = user, legacyU
     assert.equal(init.headers.get("new-api-user"), null);
     return json(profile);
   } });
-  return { hooks, requests, async connect() { return (await hooks.auth.methods[3].authorize(inputs)).callback(); } };
+  return { hooks, requests, async connect() { return (await hooks.auth.methods[0].authorize(inputs)).callback(); } };
 }
 
 test("explicit modern password login verifies AuthBundle identity without another POST, cookie, or stored password", async () => {

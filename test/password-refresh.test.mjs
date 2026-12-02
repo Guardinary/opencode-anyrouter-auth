@@ -19,7 +19,7 @@ async function fixture({ renew, beforeSave, loginCookie = cookie(rt("a")), conne
   let latestToken = jwt(loginExpiry);
   const hooks = await createProvider({ magpie, client: { auth: { set: async ({ body }) => {
     beforeSave?.(body, writes.length); auth = body; writes.push(body);
-  } } } }, { legacyPasswordLogin: true }, {
+  } } } }, {}, {
     now: () => time,
     async fetchImpl(url, init) {
       const u = new URL(url);
@@ -50,7 +50,7 @@ async function fixture({ renew, beforeSave, loginCookie = cookie(rt("a")), conne
       return json(user);
     },
   });
-  const flow = await hooks.auth.methods[3].authorize({ username: "synthetic-user", password: "synthetic-site-password", modelKey: "sk-synthetic-key", ...connectInputs });
+  const flow = await hooks.auth.methods[0].authorize({ username: "synthetic-user", password: "synthetic-site-password", modelKey: "sk-synthetic-key", ...connectInputs });
   const conn = await flow.callback(); assert.equal(conn.type, "success", conn.error);
   auth = { ...conn, type: "oauth" };
   const getAuth = async () => auth;

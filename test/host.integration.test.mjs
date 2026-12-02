@@ -41,8 +41,8 @@ test("installed host RPC: modern password login, Bearer quota/check-in, key impo
 }, async t => withHost(async (host, fixture) => {
   const { rpc } = host;
   const preview = await providerRow(host);
-  assert.equal(preview.methods.length, 4);
-  assert.equal(preview.methods.filter(method => method.type === "oauth").length, 3);
+  assert.equal(preview.methods.length, 5);
+  assert.equal(preview.methods.filter(method => method.type === "oauth").length, 4);
   assert.deepEqual(preview.models.map(model => model.id), DECLARED_MODEL_IDS);
   assert.equal(preview.models.find(model => model.id === "gpt-6.1-sol").npm, "@ai-sdk/openai");
   assert.equal(preview.models.find(model => model.id === "gpt-6-astra-cc-format").npm, "@ai-sdk/anthropic");
@@ -55,14 +55,14 @@ test("installed host RPC: modern password login, Bearer quota/check-in, key impo
   const answers = { username: "alice", password: "site-password", modelKey: "", usagePat: "" };
   const asked = [], filled = {};
   for (;;) {
-    const { result } = await rpc("prompt", { provider: "anyrouter", method: 3, inputs: filled });
+    const { result } = await rpc("prompt", { provider: "anyrouter", method: 0, inputs: filled });
     if (!result.prompt) break;
     asked.push(`${result.prompt.key}:${result.prompt.type}`);
     assert.ok(Object.hasOwn(answers, result.prompt.key));
     filled[result.prompt.key] = answers[result.prompt.key];
   }
   assert.deepEqual(asked, ["username:text", "password:password", "modelKey:password", "usagePat:password"]);
-  const start = await rpc("authorize", { provider: "anyrouter", method: 3, inputs: answers, proxy: "direct" });
+  const start = await rpc("authorize", { provider: "anyrouter", method: 0, inputs: answers, proxy: "direct" });
   assert.equal(start.result.ok, true);
   assert.equal(start.result.method, "auto");
   const done = await rpc("callback", { session: start.result.session });
@@ -161,7 +161,7 @@ test("installed host RPC: modern password login, Bearer quota/check-in, key impo
   assert.equal(JSON.parse(afterWhole.at(-1).body).stream, false);
   assert.doesNotMatch(JSON.stringify(host.events.filter(event => event.event === "log")), /site-password|sk-synthetic-offline-model|session=s123/);
   t.diagnostic("Isolated host RPC: modern Bearer password login, consume-log quota, modern check-in and key-import guard verified.");
-}, { provider: { anyrouter: {} } }, { legacyPasswordLogin: true }));
+}, { provider: { anyrouter: {} } }));
 
 test("installed host RPC: authoritative account models, config/runtime SDKs, fallback/empty lists and independent switches", {
   skip: hostSkip, timeout: 60000,
@@ -341,7 +341,7 @@ test("isolated real Magpie CLI: verified Bun fence, plugin add/list, native-key 
     assert.equal(listed.loaded.length, 1);
     assert.equal(listed.loaded[0].error, undefined);
     const provider = listed.providers.find(row => row.id === "anyrouter");
-    assert.equal(provider.methods.length, 3);
+    assert.equal(provider.methods.length, 5);
     assert.deepEqual(provider.models.map(row => row.id), DECLARED_MODEL_IDS);
     assert.equal(provider.models.find(row => row.id === "gpt-6.1-sol").npm, "@ai-sdk/openai");
     assert.equal(provider.models.find(row => row.id === "gpt-6.1-sol").image, true);
