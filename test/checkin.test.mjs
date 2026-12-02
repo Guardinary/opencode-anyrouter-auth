@@ -7,7 +7,7 @@ import { createProvider } from "../lib/provider.mjs";
 const dayNow = Date.parse("2026-11-22T04:00:00Z"); // 2026-11-22 12:00 Beijing
 
 const account = (extra = {}) => ({
-  mode: "session",
+  mode: "password",
   site: "top",
   siteURL: "https://anyrouter.top",
   apiBase: "https://anyrouter.top/v1",
@@ -23,6 +23,7 @@ const account = (extra = {}) => ({
   ...extra
 });
 const stored = extra => saveAccount(account(extra));
+const savedRetired = mode => saveAccount(account({ mode }));
 
 async function makeProvider({ auth }) {
   let calls = 0;
@@ -37,7 +38,6 @@ async function makeProvider({ auth }) {
 // Authorization Bearer only. Old Cookie/password/opaque-token records must still
 // parse but fail locally with migration guidance and no network request.
 for (const [name, extra] of [
-  ["legacy Cookie session", { mode: "session" }],
   ["saved password", { mode: "password", password: "synthetic-password", checkinEnabled: true }],
   ["opaque old system token", { mode: "access-token", session: "", accessToken: "system-token" }],
 ]) test(`${name} check-in fails locally with migration guidance and no request`, async () => {
@@ -47,6 +47,12 @@ for (const [name, extra] of [
   assert.equal(result.outcome, "ineligible");
   assert.match(result.message, /rc\.52|浏览器|PAT/);
   assert.equal(p.calls(), 0, "no legacy sign-in POST or preflight is allowed");
+});
+
+test("retired session and legacy-session records are rejected as unsupported", () => {
+  for (const mode of ["session", "legacy-session"]) {
+    assert.throws(() => savedRetired(mode), /无法识别的 AnyRouter 账号模式/);
+  }
 });
 
 test("api-key-only accounts cannot check in and make no site request", async () => {

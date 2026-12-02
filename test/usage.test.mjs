@@ -15,7 +15,7 @@ const rawJson = (body, status = 200, headers = {}) => new Response(JSON.stringif
 // rc.52 reads balance and today's spend from a browser Bearer / PAT only; the
 // opaque token below is a standalone credential, not a model key.
 const account = (extra = {}) => ({
-  mode: "session",
+  mode: "github",
   site: "top",
   siteURL: "https://anyrouter.top",
   apiBase: "https://anyrouter.top/v1",

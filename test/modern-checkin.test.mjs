@@ -10,7 +10,7 @@ const modelKey = "sk-synthetic-checkin-model";
 const pat = `nap_${"SyntheticCheckin".padEnd(43, "x")}`;
 const token = exp => `${Buffer.from('{"alg":"HS256"}').toString("base64url")}.${Buffer.from(JSON.stringify({ exp })).toString("base64url")}.synthetic`;
 const jwt = token(time / 1000 + 900);
-const state = (browserAccessToken = jwt, mode = "session") => ({ mode, site: "top", siteURL, userId: "41", key: modelKey, browserAccessToken });
+const state = (browserAccessToken = jwt, mode = "github") => ({ mode, site: "top", siteURL, userId: "41", key: modelKey, browserAccessToken });
 const reply = data => Response.json({ success: true, data });
 const profile = (id = 41) => reply({ id });
 const status = (checked = false) => reply({ enabled: true, stats: { checked_in_today: checked } });

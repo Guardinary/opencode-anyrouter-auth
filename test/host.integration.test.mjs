@@ -369,7 +369,7 @@ test("isolated real Magpie CLI: verified Bun fence, plugin add/list, native-key 
     assert.equal(modelRequests[0].headers.cookie, undefined);
 
     fixture.state.browserBearer = "cli-bearer-token";
-    await writeFile(fixture.authPath, JSON.stringify({ anyrouter: saveAccount({ mode: "session", site: "top", siteURL: "https://anyrouter.top", apiBase: "https://anyrouter.top/v1",
+    await writeFile(fixture.authPath, JSON.stringify({ anyrouter: saveAccount({ mode: "github", site: "top", siteURL: "https://anyrouter.top", apiBase: "https://anyrouter.top/v1",
       userId: "123", username: "alice", email: "alice@example.test", key: apiKey, browserAccessToken: "cli-bearer-token", loginGeneration: "synthetic-cli-bearer" }) }));
     const bearerQuota = JSON.parse((await cli(["quota", "anyrouter", "--json"])).stdout).find(item => item.provider === "anyrouter");
     assert.equal(bearerQuota.balance, "$24.691356");

@@ -8,7 +8,7 @@ const time = Date.parse("2026-11-24T04:00:00Z");
 const jwt = `${Buffer.from('{"alg":"HS256"}').toString("base64url")}.${Buffer.from(JSON.stringify({ exp: Math.floor(time / 1000) + 3600 })).toString("base64url")}.sig`;
 // rc.52 authenticates from a browser Bearer (or PAT); no Cookie/password session.
 const account = (extra = {}) => ({
-  mode: "session", site: "top", siteURL: origin, apiBase: `${origin}/v1`,
+  mode: "github", site: "top", siteURL: origin, apiBase: `${origin}/v1`,
   userId: "123", username: "alice", key: "sk-synthetic-model", browserAccessToken: jwt,
   checkinEnabled: false, loginGeneration: "synthetic-login-one", ...extra,
 });

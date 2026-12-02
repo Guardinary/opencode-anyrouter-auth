@@ -38,7 +38,7 @@ async function setup({ patUid = 41, patRefused = false } = {}) {
   const site = createSiteClient({ now: () => time, fetchImpl });
   // The handoff paste entry is gone: build the owned session directly, then bind
   // the usage PAT exactly as finishLogin does (separate authenticated self).
-  const base = { mode: 'session', site: 'top', siteURL: origin, apiBase: `${origin}/v1`, key, keyId: '', userId: '41', username: 'fixture', password: '', session: '', accessToken: '', headers: '', checkinEnabled: false, browserAccessToken: jwt, usagePat: pat, loginGeneration: 'synthetic-pat-binding' };
+  const base = { mode: 'github', site: 'top', siteURL: origin, apiBase: `${origin}/v1`, key, keyId: '', userId: '41', username: 'fixture', password: '', session: '', accessToken: '', headers: '', checkinEnabled: false, browserAccessToken: jwt, usagePat: pat, loginGeneration: 'synthetic-pat-binding' };
   let result;
   try {
     const profile = await site.profile(base);

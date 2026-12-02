@@ -22,7 +22,7 @@ magpie 负责账号文件、账号选择、路由／故障转移、并发上限�
 | [model metadata](<lib/model-metadata.mjs>) | 逐字段能力、上限、显式 false 与 variants |
 | [registry](<lib/model-registry.mjs>) | 匿名、有界、可取消的 capability cache 读取，不授予模型访问权 |
 | [declared models](<lib/declared-models.mjs>) | 18 个预览模型及 config／runtime 形状转换 |
-| [headers](<lib/headers.mjs>) | 站点／模型头分离和受管字段 |
+| [headers](<lib/headers.mjs>) | 浏览器／模型请求头构造与受管字段 |
 | [request](<lib/request.mjs>) | 已知形状归一化、便携历史、词表、可选有损修复 |
 | [response](<lib/response.mjs>) | 有界空前导证明、早期错误诊断、原始字节回放与诊断脱敏 |
 | [session repair](<lib/session-repair.mjs>) | 显式有损资源清理与保留工具调用／结果配对 |
@@ -31,7 +31,7 @@ magpie 负责账号文件、账号选择、路由／故障转移、并发上限�
 
 ## 2. 登录与已有 Key
 
-默认三个入口：官网登录（GitHub/LinuxDO 独立会话）与 PAT 用 OAuth 形状，原生模型 Key 用宿主 `api` 方法。高级插件选项 `legacyPasswordLogin` 可另启直接密码入口。密码／令牌与 GitHub/LinuxDO 独立会话都返回 `method: auto`，临时 Chromium 通过本地 CDP 管道在官网换码前截获回调。官网登录只接受 GitHub/LinuxDO，选择缺失或非法时本地失败，不再有 `method: code` 的人工 cURL/Bearer 交接。旧 Cookie／UID 记录仍可被解析并给出迁移提示，但 rc.52 只接受 Bearer，不能用于站点请求；两套凭据不混发。
+默认三个入口：官网登录（GitHub/LinuxDO 独立会话）与 PAT 用 OAuth 形状，原生模型 Key 用宿主 `api` 方法。高级插件选项 `legacyPasswordLogin` 可另启直接密码入口。密码／令牌与 GitHub/LinuxDO 独立会话都返回 `method: auto`，临时 Chromium 通过本地 CDP 管道在官网换码前截获回调。官网登录只接受 GitHub/LinuxDO，选择缺失或非法时本地失败，不再有 `method: code` 的人工 cURL/Bearer 交接。旧密码登录账号仍可用（密码只在单次登录使用、不保存）；旧系统令牌与旧扁平 metadata 记录已下线，读取时提示重新连接。rc.52 只接受 Bearer，旧 Cookie 不能用于站点请求；两套凭据不混发。
 
 显式密码连接至多发送一次认证 POST。新版只有明确允许普通密码且不需要加密或 Turnstile 时才发送；MFA 转交浏览器，不重放。验证 AuthBundle 中的 UID 与官方 `self` 一致后保存短期 Bearer；密码登录可另保存从该响应取得的有效 RT、SID 与固定期限，不保存密码。浏览器登录会话不接管主浏览器的刷新 Cookie。登录回调不调用签到接口，不把登录成功当作奖励到账证明。新版凭据不进入旧 Key 发现。仅显式选择的独立 PAT 导入可以按目标 ID 读取一把已有完整模型 Key。新增未配置模型 Key 的新版账号按 UID 与凭据类型取独立的站点账号名，避免被 Magpie 与同 UID 的推理账号合并。站点登录可绑定经同 UID 校验的用量 PAT，写在独立字段；它只替换查询使用的凭据，不更新旧会话 Cookie，也不作为签到或推理凭据。
 
@@ -45,13 +45,11 @@ magpie 负责账号文件、账号选择、路由／故障转移、并发上限�
 
 ## 3. 会话存储与竞争
 
-保留外层 schema 2。新会话子状态为 `sessionState: {version:1, origin, jar}`；每次新登录生成 `loginGeneration`。宿主的模型 Key 保留在原生 `key` 或 OAuth `access`，不重复写入 refresh。
+保留外层 schema 2；每次新登录生成 `loginGeneration`。宿主的模型 Key 保留在原生 `key` 或 OAuth `access`，不重复写入 refresh。插件**不再持久化任何本站 Cookie `sessionState`**；OAuth 握手期的 `edgeState`（仅 WAF/edge cookie）是内存临时对象，跨 status→callback 交换后丢弃。旧 `session`/`legacy-session` 记录读取时本地提示重新登录，不联网、不静默转空账号。
 
-旧 raw Cookie 只在内存导入；无效的新状态不回退旧 Cookie。域／路径／前缀由 tough-cookie 检查，收到的 Max-Age 立即转固定 Expires。读取和恢复不延长期限，已删除 Session 不在 GET 重试中复活。
+每个站点操作有自己的内存 jar，跨 self、WAF、日志分页和 POST 携带最新 Set-Cookie。UID 不一致的候选 jar 不落盘；密码只在单次登录使用，绝不写入账号或持久化。
 
-每个站点操作有自己的 jar，跨 self、WAF、日志分页和 POST 携带最新 Set-Cookie。UID 不一致的候选 jar 不落盘；密码仅在密码模式且显式授权保存时保留。
-
-usage／checkin 按站点 UID 串行执行。执行与 POST 前检查凭据快照；保存前读取最新宿主记录，只补插件拥有的 session／checkin 字段。最新 metadata、账号名、UID、Key 和未知 refresh 字段不从旧快照覆盖。
+usage／checkin 按站点 UID 串行执行。执行与 POST 前检查凭据快照；保存前读取最新宿主记录，只补插件拥有的 checkin 字段。最新 metadata、账号名、UID、Key 和未知 refresh 字段不从旧快照覆盖。
 
 队列只知道本插件自己的状态转换。**宿主 `auth.set` 是替换，不提供跨进程原子 CAS**；最后一次检查与写入之间仍存在外部竞争窗口。旧凭据没有 generation 且内容完全相同的 ABA 变化无法识别。新 jar 降级旧插件时可能需要重新导入会话，不应恢复旧失效 Cookie。
 
@@ -99,7 +97,7 @@ config 模型使用 `provider.{npm,api}`、`reasoning`、`attachment`、`tool_ca
 
 ## 7. 发送和响应不变量
 
-最终凭据目标固定官方 HTTPS origin 与允许路径。认证、Cookie、Host、代理认证、长度字段不能由自定义头替换；未知路径／外域／凭据 URL／重定向被本地拒绝。
+最终凭据目标固定官方 HTTPS origin 与允许路径。认证、Cookie、Host、代理认证、长度字段始终由插件管理；未知路径／外域／凭据 URL／重定向被本地拒绝。
 
 Claude 与 Codex 开关独立，控制各自头／正文／beta行为。已给定的有效字段不随意覆盖，不发明 reasoning effort；未知、签名或不透明历史项保留。关闭全部正文功能才意味着正文不变，认证／目的地检查不因此停用。
 

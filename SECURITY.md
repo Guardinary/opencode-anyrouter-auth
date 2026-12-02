@@ -10,29 +10,25 @@
 
 | 凭据 | 使用范围 | 持久化 |
 | --- | --- | --- |
-| 本站 Session 与 WAF Cookie | 官方 HTTPS 站点的账号／余额／签到请求，按精确 URL 作用域筛选 | 宿主账号 refresh 中的版本化 `sessionState` jar |
+| 本站 Session 与 WAF Cookie | 官方 HTTPS 站点的账号／余额／签到请求，按精确 URL 作用域筛选；OAuth 握手期仅在内存中使用临时 edge/WAF Cookie | **不持久化**；OAuth `edgeState` 只存在于内存，交换后丢弃 |
 | 本站密码 | 显式密码登录的单次认证 POST；只用于取得新版 Bearer | 不保存密码；旧记录中的密码仅可读取，不再用于签到恢复 |
 | 系统访问令牌（旧版） | 已停用：rc.52 返回 `ACCESS_TOKEN_LEGACY_RETIRED`；插件本地拒绝，不发送旧令牌或 `New-Api-User` | 同一宿主账号记录（只读迁移，不再用于站点请求） |
 | 新版 PAT／短期 Bearer | 官方 `GET /api/user/self` 与同一操作验证 UID 后的有界消费日志。仅短期登录 JWT 可在宿主签到操作中额外访问 `GET/POST /api/user/checkin`；绑定用量的 PAT 不调用签到或 Key 接口。单独的 PAT 导入只有明确选择时才读取本人一个已有完整 Key，不创建／修改／轮换 | 仅在本人 UID 验证成功后写入宿主账号 `refresh`；浏览器登录不导入刷新 Cookie，独立登录会话的 RT 单独存储 |
 | 独立登录取得的 RT | 仅官方 `POST /api/user/auth/refresh`，带本 SID 与 Origin，不带模型 Key 或 PAT；业务接口仍只用 JWT | 宿主 `refresh` 内的 `loginRefresh:{sid,value,expiresAt}`；绝对期限不会因使用延长 |
 | 模型 API Key | 官方 HTTPS origin 上允许的模型／模型列表／Key 账单接口 | 宿主原生 `key` 或 OAuth 记录的 `access` |
-| 浏览器客户端头 | 只限本站导入会话的账号请求 | 单独的 `siteHeaders` |
-| 自定义模型头 | 只限模型请求，不可覆盖受管认证、Cookie、Host、代理认证或长度字段 | 账号设置 |
 
 站点 Cookie、密码、系统令牌和 `New-Api-User` 不进入模型流量；模型 Key 不用于读取控制台或执行签到。API URL 的 origin、已识别路径、URL 凭据和重定向在最终 fetch 边界校验。模型凭据不随重定向转发；站点操作也不跟随凭据重定向。
 
 模型目的地只支持 `https://anyrouter.top`；不是“任何用户配置 URL 都可携带 Key”的通用代理。无模型 Key 的账号不发送占位符，也不广告推理模型。插件不创建／删除／轮换站点 Key，不调用生成系统令牌的接口。
 
-## Cookie 状态与升级
+## 临时 Cookie 与旧会话下线
 
-[Cookie 管理器](<lib/cookies.mjs>)使用 `tough-cookie` 6，检查域、路径、Secure、前缀、删除和过期。
+[Cookie 管理器](<lib/cookies.mjs>)使用 `tough-cookie` 6 处理 OAuth 握手期的临时 WAF/edge Cookie（域、路径、Secure、前缀、删除和过期）。
 
-- Max-Age 在收到时转为固定绝对期限，不因读取或重启延长。
-- Set-Cookie 的删除不会在挑战重试时复活旧 Session。
-- schema 2 保持不变；新会话子状态为 `sessionState: {version:1, origin, jar}`。不同时持久化重复 raw Cookie 字符串。
-- 旧 Cookie 在内存中只读迁移；只有正常、身份一致且凭据快照匹配的操作才经宿主保存。
-- 存在但损坏的新状态（包括 null、错误域或日期）不能回退旧 Cookie。
-- 旧版本不一定理解新 jar。降级需在旧版本重新导入本站会话，不能拿旧 Cookie 覆盖一个已经过期／删除的登录态。
+- Max-Age 在收到时转为固定绝对期限，不因读取或重启延长；Set-Cookie 的删除不会在挑战重试时复活旧 Session。
+- **不再持久化本站 Cookie**：宿主 `refresh` 不再写入 `sessionState`。旧 `session`/`legacy-session` 记录读取时本地返回重新登录提示，不联网、不转成空账号。
+- OAuth `edgeState` 只在内存中构造，跨 status→callback 交换使用后丢弃，不影响主浏览器 Cookie。
+- 旧记录中的 raw Cookie 字段在下次保存时被剥离。
 
 ## 账号竞争与持久化
 
@@ -40,7 +36,7 @@ OAuth 使用本机临时 Chromium 配置目录，不接管已有浏览器进程�
 
 [账号操作协调器](<lib/account-operations.mjs>)按站点 UID 排队。执行前、POST 前、保存前检查完整凭据快照，`loginGeneration` 区分同 UID 的新登录。
 
-- 已换登录或退出后，旧使用量／签到操作不能把旧 Cookie 写回。
+- 已换登录或退出后，旧使用量／签到操作不能写回任何 Cookie 状态。
 - 保存只补丁式更新插件拥有的字段，保留最新宿主 metadata、账号名、UID、Key 和未知 refresh 字段。
 - 已确认签到成功不因存储失败变成可重试的失败；显式保存失败不自动尝试第二次。
 - 续期先持久化退役旧 RT，再发送单次 POST；失败、取消或未确认的新状态不能把旧 RT 恢复。新 RT 只在同 SID、JWT UID 和独立 `self` 都验证成功后保存。绑定 PAT 的读取不续期或改写登录会话。
@@ -50,7 +46,7 @@ OAuth 使用本机临时 Chromium 配置目录，不接管已有浏览器进程�
 
 ## 站外消费日志
 
-`auth.calls` 默认不读取日志。显式开启 `site-external-usage` 后，现代控制台仅支持无模型 Key 的账号：验证 UID 后读取完整有界日志；`rid` 使用 UID 作用域和 `request_id` 哈希，不导出原始 ID。带模型 Key 的账号拒绝同步。旧版非 Bearer 运行时、高级 `externalUsageKeyIds`、同 Key 匹配与旧版缓存口径均已移除，旧账号只读记录，不发起旧 Cookie／系统令牌的日志请求。
+`auth.calls` 默认不读取日志。显式开启 `site-external-usage` 后，现代控制台仅支持无模型 Key 的账号：验证 UID 后读取完整有界日志；`rid` 使用 UID 作用域和 `request_id` 哈希，不导出原始 ID。带模型 Key 的账号拒绝同步。旧版非 Bearer 运行时、高级 `externalUsageKeyIds`、同 Key 匹配与旧版缓存口径均已移除；旧密码／系统令牌记录只读，旧 `session`/`legacy-session` Cookie 记录返回重新登录提示，不发起旧 Cookie／系统令牌的日志请求。
 
 本站日志不提供可信客户端来源；同一 Key 混用时，插件无法可靠判断是否已被网关统计。现代同步仅支持无模型 Key 的账号，其他 Key／账号也可能被别的 Magpie 进程或设备使用，因此自动同步仍可能重复计账；GUI 启用时明确警告。只能同步完整有界页，身份／稳定 ID／时间／缓存未知、取消、存储失败均抛出失败而非空成功，保留宿主游标。导出只包含稳定 rid、时间、模型、计数和可确认的费用，不包含请求正文或会话秘密。
 
@@ -62,7 +58,7 @@ OAuth 使用本机临时 Chromium 配置目录，不接管已有浏览器进程�
 
 只读 GET 最多做一次已知挑战重试。密码认证、签到和读取单把完整 Key 的 POST 都是单次发送。读取完整 Key 仅在用户显式授权 PAT 导入、同一操作验证 UID 和目标元数据后进行；不跟随重定向，不输出完整 Key 到日志。
 
-不再提供「复制已有浏览器会话」的粘贴入口：插件不会解析或导入用户粘贴的 cURL/Bearer JSON／旧 `{cookie,userId}`，也不执行命令、不读取 cURL 引用的文件。站点会话只来自 GitHub/LinuxDO 独立登录或显式密码登录，其身份另向官方 `/api/user/self` 验证。旧版 Cookie／JSON 账号记录仍可被读取，但 rc.52 只接受 Bearer，旧 Cookie 不用于任何站点请求，也不接收 GitHub／LinuxDO 的 Cookie 或含 CRLF 的 Cookie。
+不再提供「复制已有浏览器会话」的粘贴入口：插件不会解析或导入用户粘贴的 cURL/Bearer JSON／旧 `{cookie,userId}`，也不执行命令、不读取 cURL 引用的文件。站点会话只来自 GitHub/LinuxDO 独立登录或显式密码登录，其身份另向官方 `/api/user/self` 验证。旧密码／JSON 记录仍可读取，但旧 `session`/`legacy-session` Cookie 记录已下线、读取时返回重新登录提示；rc.52 只接受 Bearer，旧 Cookie 不用于任何站点请求，也不接收 GitHub／LinuxDO 的 Cookie 或含 CRLF 的 Cookie。
 
 独立签到由宿主调度。新版只在同一操作中校验 UID、读取站点确认的签到状态后，才用临时登录 JWT 向同一官方路径发送一次 POST；不携带浏览器 Cookie、模型 Key 或 PAT，不回退重登。旧版 `sign_in`／保存密码恢复已移除，旧账号本地返回迁移提示而不联网；登录成功和余额变动均不是签到结果。
 

@@ -54,7 +54,7 @@ async function fixture({ self = profile, todaySpend = false, logs } = {}) {
   });
   const site = createSiteClient({ now: () => now, fetchImpl });
   const baseAccount = extra => ({
-    mode: "session", site: "top", siteURL: origin, apiBase: `${origin}/v1`,
+    mode: "github", site: "top", siteURL: origin, apiBase: `${origin}/v1`,
     key: "", keyId: "", userId: "41", username: "fixture-user", password: "",
     session: "", accessToken: "", headers: "", checkinEnabled: false,
     browserAccessToken: token, loginGeneration: "synthetic-fixture", ...extra

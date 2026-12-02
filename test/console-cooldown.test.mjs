@@ -7,7 +7,7 @@ import { saveAccount } from "../lib/accounts.mjs";
 const origin = "https://anyrouter.top";
 const start = Date.parse("2026-11-26T04:00:00Z");
 const jwtToken = () => `${Buffer.from('{"alg":"HS256"}').toString("base64url")}.${Buffer.from(JSON.stringify({ exp: Math.floor(start / 1000) + 30 * 86400 })).toString("base64url")}.sig`;
-const account = (userId = "123") => ({ mode: "session", site: "top", siteURL: origin, userId, key: "sk-synthetic-cooldown", browserAccessToken: jwtToken(), loginGeneration: "synthetic-cooldown-login" });
+const account = (userId = "123") => ({ mode: "github", site: "top", siteURL: origin, userId, key: "sk-synthetic-cooldown", browserAccessToken: jwtToken(), loginGeneration: "synthetic-cooldown-login" });
 const profile = () => Response.json({ success: true, data: { id: 123, quota: 500000, used_quota: 0 } });
 
 for (const [name, limited] of [

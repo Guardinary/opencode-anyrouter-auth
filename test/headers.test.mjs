@@ -4,7 +4,6 @@ import { BROWSER_HEADERS, browserHeaders, inferenceHeaders } from "../lib/header
 
 const account = (extra = {}) => ({
   key: "sk-private-model-key",
-  headers: "",
   ...extra,
 });
 
@@ -55,34 +54,6 @@ test("Responses protocol preserves a recognized Codex UA and originator", () => 
   assert.equal(headers.get("originator"), "codex_cli_rs");
   assert.equal(headers.get("session-id"), "session-7");
   assert.equal(headers.get("thread-id"), "session-7");
-});
-
-test("account custom headers override client defaults but cannot replace managed credentials", () => {
-  const overridden = inferenceHeaders(account({
-    headers: "User-Agent: custom-agent\nX-Account: alice\nOriginator: custom-origin",
-  }), {}, "responses");
-  assert.equal(overridden.get("user-agent"), "custom-agent");
-  assert.equal(overridden.get("x-account"), "alice");
-  assert.equal(overridden.get("originator"), "custom-origin");
-
-  const anthropic = inferenceHeaders(account({
-    headers: "User-Agent: anthropic-custom\nX-Account: bob",
-  }), {}, "anthropic");
-  assert.equal(anthropic.get("user-agent"), "anthropic-custom");
-  assert.equal(anthropic.get("x-account"), "bob");
-
-  for (const line of [
-    "Authorization: Bearer stolen",
-    "Cookie: session=stolen",
-    "New-Api-User: 123",
-    "X-Api-Key: sk-stolen",
-  ]) {
-    assert.throws(
-      () => inferenceHeaders(account({ headers: line }), {}, "anthropic"),
-      /由所选账号或传输层管理/,
-      `${line} must be rejected rather than accepted as an account override`,
-    );
-  }
 });
 
 test("compatibility=false does not add any client identity on either protocol", () => {

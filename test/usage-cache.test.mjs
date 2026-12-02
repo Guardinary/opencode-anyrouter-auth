@@ -6,7 +6,7 @@ import { applySetCookies, importCookieHeader, serializeSession } from "../lib/co
 import { setImmediate } from "node:timers/promises";
 
 const start = Date.parse("2026-11-26T04:00:00Z");
-const base = { mode: "session", site: "top", siteURL: "https://anyrouter.top", userId: "123", key: "sk-synthetic-cache", browserAccessToken: "synthetic-cache-bearer", loginGeneration: "synthetic-cache-login" };
+const base = { mode: "github", site: "top", siteURL: "https://anyrouter.top", userId: "123", key: "sk-synthetic-cache", browserAccessToken: "synthetic-cache-bearer", loginGeneration: "synthetic-cache-login" };
 const profile = (quota = 500000, headers = {}) => Response.json({ success: true, data: { id: 123, quota, used_quota: 250000 } }, { headers });
 const deferred = () => { let resolve; const promise = new Promise(done => { resolve = done; }); return { promise, resolve }; };
 async function harness(fetch, { saveError = false, extra = {} } = {}) {

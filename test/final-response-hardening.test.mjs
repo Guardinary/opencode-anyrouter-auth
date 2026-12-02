@@ -5,8 +5,8 @@ import { createProvider } from "../lib/provider.mjs";
 import { explainResponse } from "../lib/response.mjs";
 
 const key = "sk-synthetic-diagnostic-key", password = "synthetic+password%", token = "synthetic-console-token", cookie = "synthetic-cookie-value";
-const auth = () => saveAccount({ mode: "password", site: "top", siteURL: "https://anyrouter.top", apiBase: "https://anyrouter.top/v1", userId: "123", username: "alice",
-  key, password, accessToken: token, session: `session=${cookie}`, checkinEnabled: true, loginGeneration: "synthetic-diagnostic-login" });
+const auth = () => saveAccount({ mode: "github", site: "top", siteURL: "https://anyrouter.top", apiBase: "https://anyrouter.top/v1", userId: "123", username: "alice",
+  key, password, accessToken: token, session: `session=${cookie}`, browserAccessToken: token, checkinEnabled: true, loginGeneration: "synthetic-diagnostic-login" });
 const frame = value => `data: ${JSON.stringify(value)}\n\n`;
 const sse = text => new Response(text, { headers: { "content-type": "text/event-stream" } });
 async function throughLoader(response) {
@@ -16,11 +16,19 @@ async function throughLoader(response) {
   return loaded.fetch("https://anyrouter.top/v1/responses", { method: "POST", body: JSON.stringify({ model: "gpt-future", input: "synthetic" }) });
 }
 function assertRedacted(text) {
-  for (const value of [key, password, token, cookie]) {
+  // key and browserAccessToken are the credentials the plugin still holds;
+  // stored password/Cookie/opaque accessToken are no longer persisted.
+  for (const value of [key, token]) {
     assert.equal(text.includes(value), false, "a transformed diagnostic must not contain an account secret");
     assert.equal(text.includes(encodeURIComponent(value)), false, "URL-encoded credentials must also be redacted");
   }
 }
+test("persisted records never retain password, Cookie or opaque token state", () => {
+  const stored = auth();
+  assert.equal(JSON.stringify(stored).includes(cookie), false);
+  assert.equal(JSON.parse(stored.refresh).sessionState, undefined);
+  assert.doesNotMatch(stored.refresh, /one-time-password|accessToken/);
+});
 for (const kind of ["JSON", "SSE"]) {
   test(`${kind} transformed diagnostics redact credential echoes in codes and messages`, async () => {
     const message = `busy ${key} ${password} ${token} ${cookie} ${encodeURIComponent(password)}`;

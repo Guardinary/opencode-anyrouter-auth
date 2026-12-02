@@ -32,22 +32,23 @@ const account = (extra = {}) => ({
   ...extra
 });
 
-test("passwords are persisted only with explicit password-mode check-in consent", () => {
+test("passwords are never persisted", () => {
   for (const mode of ["password", "github", "linuxdo", "access-token"]) {
     const auth = saveAccount(account({ mode, checkinEnabled: false }));
     assert.doesNotMatch(JSON.stringify(auth), /one-time-password/);
     assert.equal(readAccount(auth).checkinEnabled, false);
     assert.equal(readAccount(auth).key, "inference-secret");
+    assert.equal(readAccount(auth).password, undefined);
   }
   const auth = saveAccount(account({ checkinEnabled: true }));
-  assert.equal(readAccount(auth).password, "one-time-password");
+  assert.equal(readAccount(auth).password, undefined);
   assert.equal(readAccount(auth).checkinEnabled, true);
   assert.equal(auth.uid, "anyrouter:123");
   assert.equal(auth.expires, 0);
 });
 
 test("site accounts may omit a model key; the placeholder is never a real key", () => {
-  for (const mode of ["password", "github", "linuxdo", "session", "access-token"]) {
+  for (const mode of ["password", "github", "linuxdo", "access-token"]) {
     const auth = saveAccount(account({ mode, key: "" }));
     assert.equal(auth.access, PLACEHOLDER_KEY);
     const restored = readAccount(auth);
@@ -68,36 +69,27 @@ test("API-key-only credentials require a real key and cannot acquire site capabi
   assert.deepEqual(accountCapabilities(readAccount(auth)), { inference: true, usage: false, checkin: false });
 });
 
-test("legacy API and mixed credentials migrate without opting into check-in", () => {
-  const pure = readAccount({ type: "api", key: "key", metadata: { site: "top" } });
+test("legacy flat/metadata records are rejected as unsupported", () => {
+  // Native type:"api" + auth.key stays supported without any metadata.
+  const pure = readAccount({ type: "api", key: "key" });
   assert.equal(pure.siteURL, "https://anyrouter.top");
   assert.equal(pure.apiBase, "");
   assert.deepEqual(accountCapabilities(pure), { inference: true, usage: false, checkin: false });
-
-  const mixed = readAccount({ type: "api", key: "key", metadata: {
-    username: "alice", password: "legacy-password", cookie: "session=legacy", userId: 123,
-    endpoint: "https://anyrouter.top/v1", siteURL: "https://anyrouter.top", site: "top"
-  } });
-  assert.equal(mixed.apiBase, "https://anyrouter.top/v1");
-  assert.equal(mixed.siteURL, "https://anyrouter.top");
-  assert.equal(mixed.checkinEnabled, false);
-  assert.equal(accountCapabilities(mixed).usage, false);
-  assert.doesNotMatch(saveAccount(mixed).refresh, /legacy-password/);
-
-  const selected = readAccount({ type: "api", key: "key", metadata: { site: "top", apiEndpoint: "top" } });
-  assert.equal(selected.apiBase, "https://anyrouter.top/v1");
-  assert.throws(() => readAccount({ type: "api", key: "key", metadata: { site: "top", apiEndpoint: "fcapp" } }), /API 端点/);
+  for (const metadata of [
+    { site: "top" },
+    { username: "alice", password: "legacy-password", userId: 123, endpoint: "https://anyrouter.top/v1", siteURL: "https://anyrouter.top", site: "top" },
+    { site: "top", apiEndpoint: "top" },
+    { endpoint: "https://relay.example/v1" },
+  ]) assert.throws(() => readAccount({ type: "api", key: "key", metadata }), /已下线的旧格式/);
 });
 
-test("corrupt versioned credentials and unsafe endpoint formats fail visibly", () => {
+test("corrupt versioned credentials and unsafe legacy endpoints fail visibly", () => {
   assert.throws(() => readAccount({ type: "oauth", refresh: "broken", access: "key" }), /无法识别/);
-  for (const url of ["sk-not-a-url", "file:///tmp/key", "https://user:secret@site.example", "https://site.example?key=secret"]) {
-    assert.throws(() => readAccount({ type: "api", key: "key", metadata: { endpoint: url } }));
-  }
-  assert.throws(() => readAccount({ type: "api", key: "key", metadata: { endpoint: "https://relay.example/v1" } }), /API 端点/);
-  assert.throws(() => readAccount({ type: "api", key: "key", metadata: { endpoint: "https://a-ocnfniawgw.cn-shanghai.fcapp.run/v1" } }), /API 端点/);
-  assert.throws(() => readAccount({ type: "api", key: "key", metadata: { siteURL: "https://relay.example" } }), /只支持 anyrouter\.top/);
-  assert.throws(() => readAccount({ type: "api", key: "key", metadata: { site: "untrusted" } }), /只支持/);
+  for (const metadata of [
+    { endpoint: "sk-not-a-url" }, { endpoint: "file:///tmp/key" },
+    { endpoint: "https://user:secret@site.example" }, { endpoint: "https://site.example?key=secret" },
+    { siteURL: "https://relay.example" }, { site: "untrusted" }
+  ]) assert.throws(() => readAccount({ type: "api", key: "key", metadata }), /已下线的旧格式/);
   assert.throws(() => saveAccount(account({ mode: "api-key", key: "" })), /推理 key/);
   assert.throws(() => saveAccount(account({ userId: "" })), /账号 ID/);
 });
@@ -120,7 +112,7 @@ test("UID validation prevents cross-account session replacement", () => {
 });
 
 test("account names prefer real email, then site username or UID, never the display remark", () => {
-  for (const mode of ["password", "github", "linuxdo", "access-token", "legacy-session"]) {
+  for (const mode of ["password", "github", "linuxdo", "access-token"]) {
     const state = account({ mode, label: "shared-label", email: " alice@example.test " });
     assert.equal(saveAccount(state).accountId, "alice@example.test");
     assert.equal(saveAccount({ ...state, email: "" }).accountId, "alice");
@@ -135,8 +127,8 @@ test("shared remarks do not create equal account names or collapse distinct UIDs
   assert.equal(alice.accountId, "alice@example.test");
   assert.equal(bob.accountId, "bob@example.test");
   assert.notEqual(alice.uid, bob.uid);
-  assert.equal(readAccount(alice).label, "shared-label");
-  assert.equal(readAccount(bob).label, "shared-label");
+  assert.equal(readAccount(alice).label, undefined);
+  assert.equal(readAccount(bob).label, undefined);
   const another = saveAccount(account({ email: "alice@example.test", userId: "789" }));
   assert.notEqual(another.uid, alice.uid, "a shared email cannot override distinct site identities");
 });
@@ -148,34 +140,26 @@ test("session refresh preserves both corrected and legacy native names until an 
     const refreshed = saveAccount({ ...readAccount(original), email: "new@example.test", username: "new-site-name", sessionState: serializeSession(importCookieHeader("session=new")) }, original);
     assert.equal(refreshed.accountId, accountId, "do not orphan native aliases or account-name routing settings");
     assert.equal(refreshed.uid, original.uid);
-    assert.equal(readAccount(refreshed).label, "old-remark");
-    assert.equal(readAccount(refreshed).session, "session=new");
+    assert.equal(readAccount(refreshed).session, "", "no Cookie state is read back");
+    assert.equal(JSON.parse(refreshed.refresh).sessionState, undefined, "no Cookie state is persisted");
     assert.equal(JSON.stringify(original), before);
   }
 });
 
-test("legacy API metadata remarks are not emails and refresh preserves their native name", () => {
+test("legacy API metadata records are rejected and never leak remark fields", () => {
   const original = { type: "api", key: "model-secret", metadata: {
     email: "old-remark", username: "alice", password: "site-secret", userId: "123", session: "session=original", checkinEnabled: true
   } };
   const before = JSON.stringify(original);
-  const state = readAccount(original);
-  assert.equal(state.email, "");
-  assert.equal(state.label, "old-remark");
-  const refreshed = saveAccount({ ...state, session: "session=new" }, original);
-  assert.equal(refreshed.accountId, "old-remark", "preserve the host's metadata.email-derived name without treating it as a site email");
-  assert.equal(readAccount(refreshed).email, "");
-  assert.equal(readAccount(refreshed).label, "old-remark");
-  assert.equal(refreshed.uid, "anyrouter:123");
+  assert.throws(() => readAccount(original), /已下线的旧格式/);
   assert.equal(JSON.stringify(original), before);
 });
 
 test("site identity enrichment verifies UID and never promotes a remark into an email", () => {
-  const source = account({ label: "initial-alias", email: "" });
+  const source = account({ email: "" });
   const enriched = withSiteIdentity(source, { id: 123, username: " site-alice ", email: " alice@example.test " });
   assert.equal(enriched.email, "alice@example.test");
   assert.equal(enriched.username, "site-alice");
-  assert.equal(enriched.label, "initial-alias");
   assert.equal(source.email, "");
   assert.equal(withSiteIdentity(source, { id: 123 }).email, "");
   assert.equal(withSiteIdentity(enriched, { id: 123 }).email, "alice@example.test");
@@ -191,14 +175,26 @@ test("account capabilities separate inference, usage and check-in", () => {
   // still parse but have no console capability.
   const password = readAccount(saveAccount(account({ key: "", checkinEnabled: false })));
   assert.deepEqual(accountCapabilities(password), { inference: false, usage: false, checkin: false });
-  const session = readAccount(saveAccount(account({ mode: "session", key: "", password: "", checkinEnabled: true })));
-  assert.deepEqual(accountCapabilities(session), { inference: false, usage: false, checkin: false });
   const token = readAccount(saveAccount(account({ mode: "access-token", key: "", password: "", session: "", accessToken: "system-token" })));
   assert.deepEqual(accountCapabilities(token), { inference: false, usage: false, checkin: false });
-  const bearer = readAccount(saveAccount(account({ mode: "session", key: "", password: "", checkinEnabled: false, browserAccessToken: jwt })));
+  const bearer = readAccount(saveAccount(account({ mode: "github", key: "", password: "", checkinEnabled: false, browserAccessToken: jwt })));
   assert.deepEqual(accountCapabilities(bearer), { inference: false, usage: true, checkin: true });
   const patAccount = readAccount(saveAccount(account({ mode: "access-token", key: "", password: "", session: "", browserAccessToken: pat })));
   assert.deepEqual(accountCapabilities(patAccount), { inference: false, usage: true, checkin: false });
+});
+
+test("retired session and legacy-session records reject cleanly and never become empty accounts", () => {
+  const oauth = mode => ({ type: "oauth", refresh: JSON.stringify({ provider: "anyrouter", schema: 2, mode, userId: "123", key: "" }) });
+  for (const mode of ["session", "legacy-session"]) {
+    assert.throws(() => readAccount(oauth(mode)), /已下线/);
+    assert.throws(() => saveAccount(account({ mode })), /无法识别的 AnyRouter 账号模式/);
+  }
+  // A flat legacy record with only session/cookie state is also unsupported.
+  assert.throws(() => readAccount({ type: "api", key: "sk-model", metadata: { userId: "123", session: "session=old" } }), /已下线/);
+  // A supported password record with a leftover legacy session field still reads, dropping the cookie.
+  const passwordLegacy = readAccount(saveAccount(account({ mode: "password", session: "session=old" })));
+  assert.equal(passwordLegacy.mode, "password");
+  assert.equal(passwordLegacy.session, "");
 });
 
 test("Beijing-day boundaries are independent of the runtime timezone", () => {

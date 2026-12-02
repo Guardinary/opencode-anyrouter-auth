@@ -4,7 +4,7 @@ import { createCatalog, buildCatalog, protocolForModel } from "../lib/catalog.mj
 import { declaredModels, DECLARED_MODEL_IDS } from "../lib/declared-models.mjs";
 
 const account = (extra = {}) => ({
-  mode: "session",
+  mode: "github",
   site: "top",
   siteURL: "https://anyrouter.top",
   apiBase: "https://anyrouter.top/v1",

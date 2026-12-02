@@ -4,7 +4,7 @@ import { readAccount, saveAccount } from "../lib/accounts.mjs";
 import { createProvider } from "../lib/provider.mjs";
 
 const now = 1800000000123, time = Math.floor(now / 1000) - 1;
-const state = (extra = {}) => ({ mode: "session", site: "top", siteURL: "https://anyrouter.top", apiBase: "https://anyrouter.top/v1",
+const state = (extra = {}) => ({ mode: "github", site: "top", siteURL: "https://anyrouter.top", apiBase: "https://anyrouter.top/v1",
   userId: "123", key: "sk-synthetic-magpie", keyId: "7", session: "session=synthetic-original", loginGeneration: "synthetic-stable", ...extra });
 const json = (data, headers) => Response.json({ success: true, data }, { headers });
 const profile = headers => json({ id: 123, username: "alice" }, headers);

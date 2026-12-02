@@ -5,7 +5,7 @@ import { createCatalog } from "../lib/catalog.mjs";
 import { createPublicPricing } from "../lib/model-pricing.mjs";
 
 const origin = "https://anyrouter.top", start = Date.parse("2026-11-26T04:00:00Z");
-const account = { mode: "session", siteURL: origin, userId: "123", session: "session=synthetic-metadata", key: "sk-synthetic-metadata", hasModelKey: true };
+const account = { mode: "github", siteURL: origin, userId: "123", session: "session=synthetic-metadata", key: "sk-synthetic-metadata", hasModelKey: true };
 const row = { id: "gpt-synthetic" };
 const quote = { model_name: row.id, quota_type: 0, model_ratio: 1, completion_ratio: 2, enable_groups: ["default", "vip"] };
 const envelope = () => ({ success: true, data: [quote], group_ratio: { default: 1, vip: 2 } });

@@ -6,7 +6,7 @@ import {
   quotaNumber,
   solveWafChallenge
 } from "../lib/site-client.mjs";
-import { customHeaders, inferenceHeaders } from "../lib/headers.mjs";
+import { inferenceHeaders } from "../lib/headers.mjs";
 
 const json = (data, headers = {}) => new Response(JSON.stringify({ success: true, data }), {
   headers: { "content-type": "application/json", ...headers }
@@ -30,7 +30,6 @@ const account = extra => ({
   session: "",
   accessToken: "",
   headers: "",
-  siteHeaders: "",
   checkinEnabled: false,
   ...extra
 });
@@ -147,12 +146,11 @@ test("profile acquisition enriches verified identity from the Bearer self", asyn
   const h = harness([
     json({ id: 123, username: "site-alice", email: "alice@example.test" })
   ]);
-  const source = account({ userId: "123", browserAccessToken: "synthetic-profile-bearer", label: "display-alias" });
+  const source = account({ userId: "123", browserAccessToken: "synthetic-profile-bearer" });
   const result = await h.client.profile(source);
   assert.equal(result.profileVerified, true);
   assert.equal(result.account.email, "alice@example.test");
   assert.equal(result.account.username, "site-alice");
-  assert.equal(result.account.label, "display-alias");
   assert.equal(h.calls.length, 1);
 });
 
@@ -241,20 +239,7 @@ test("missing or malformed quota values are not zero", () => {
   assert.equal(quotaNumber("123.5"), 123.5);
 });
 
-test("account custom headers override native defaults but cannot leak account credentials", () => {
-  for (const header of [
-    "Authorization: token",
-    "Cookie: session=x",
-    "New-Api-User: 123",
-    "X-Api-Key: key",
-    "X-Goog-Api-Key: key",
-    "Host: evil.example"
-  ]) {
-    assert.throws(() => customHeaders(header), /由所选账号或传输层管理/);
-  }
-  const state = account({
-    headers: "X-Account: alice\nX-Selected-Model: default\nUser-Agent: custom-client"
-  });
+test("inference headers cannot be overridden by account or incoming credentials", () => {
   // AnyRouter's Claude Code path authenticates with ANTHROPIC_AUTH_TOKEN, so
   // every non-Gemini protocol carries `Authorization: Bearer`; only Gemini uses
   // its native `x-goog-api-key`.
@@ -265,18 +250,11 @@ test("account custom headers override native defaults but cannot leak account cr
     ["gemini", "x-goog-api-key", "private-model-key"]
   ]) {
     const headers = inferenceHeaders(
-      state,
-      {
-        "x-selected-model": "native-model",
-        cookie: "session=never-forward",
-        authorization: "gateway-key",
-        "new-api-user": "123"
-      },
+      account(),
+      { "x-selected-model": "native-model", cookie: "session=never-forward", authorization: "gateway-key", "new-api-user": "123" },
       protocol
     );
-    assert.equal(headers.get("x-selected-model"), "default");
-    assert.equal(headers.get("x-account"), "alice");
-    assert.equal(headers.get("user-agent"), "custom-client");
+    assert.equal(headers.get("x-selected-model"), "native-model");
     assert.equal(headers.get("cookie"), null);
     assert.equal(headers.get("new-api-user"), null);
     assert.equal(headers.get(expectedHeader), expectedValue, protocol);
@@ -299,7 +277,7 @@ test("Anthropic inference headers restore the Claude Code client identity", () =
   assert.equal(off.get("anthropic-beta"), null);
 });
 
-test("site requests use browser headers and site-only overrides", async () => {
+test("site requests use browser headers and ignore account custom model headers", async () => {
   const read = harness([json({ id: 123, quota: 0 })]);
   await read.client.self(account({ userId: "123", browserAccessToken: "synthetic-hdr-bearer" }));
   const headers = read.calls[0].init.headers;
@@ -323,9 +301,8 @@ test("site requests use browser headers and site-only overrides", async () => {
   await override.client.self(account({
     userId: "123",
     browserAccessToken: "synthetic-override-bearer",
-    headers: "User-Agent: model-client\nAccept: application/json",
-    siteHeaders: { "user-agent": "my-client", accept: "application/xml" }
+    headers: "User-Agent: model-client\nAccept: application/json"
   }));
-  assert.equal(override.calls[0].init.headers.get("user-agent"), "my-client");
-  assert.equal(override.calls[0].init.headers.get("accept"), "application/xml");
+  assert.match(override.calls[0].init.headers.get("user-agent"), /^Mozilla\/5\.0/);
+  assert.notEqual(override.calls[0].init.headers.get("accept"), "application/xml");
 });

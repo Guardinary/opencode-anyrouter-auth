@@ -6,7 +6,7 @@ import { createSiteClient } from "../lib/site-client.mjs";
 import { readUsage } from "../lib/usage.mjs";
 
 const now = Date.parse("2026-11-26T04:00:00Z");
-const account = { mode: "session", site: "top", siteURL: "https://anyrouter.top", apiBase: "https://anyrouter.top/v1", userId: "123", browserAccessToken: "synthetic-comfort", key: "sk-synthetic-comfort", checkinEnabled: false, loginGeneration: "synthetic-comfort-login" };
+const account = { mode: "github", site: "top", siteURL: "https://anyrouter.top", apiBase: "https://anyrouter.top/v1", userId: "123", browserAccessToken: "synthetic-comfort", key: "sk-synthetic-comfort", checkinEnabled: false, loginGeneration: "synthetic-comfort-login" };
 const json = data => Response.json({ success: true, data });
 const profile = () => json({ id: 123, username: "alice", quota: 1250000, used_quota: 2500000 });
 const logPage = (items, total) => json({ items, total, page: 1, page_size: 100 });

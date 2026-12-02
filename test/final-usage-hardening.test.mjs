@@ -6,7 +6,7 @@ import { createSiteClient } from "../lib/site-client.mjs";
 import { formatUSD, quotaRate, readUsage } from "../lib/usage.mjs";
 
 const now = Date.parse("2026-11-24T04:00:00Z"), timestamp = Math.floor(now / 1000);
-const account = { mode: "session", site: "top", siteURL: "https://anyrouter.top", apiBase: "https://anyrouter.top/v1", userId: "123", browserAccessToken: "synthetic-usage", checkinEnabled: false, loginGeneration: "synthetic-usage-login" };
+const account = { mode: "github", site: "top", siteURL: "https://anyrouter.top", apiBase: "https://anyrouter.top/v1", userId: "123", browserAccessToken: "synthetic-usage", checkinEnabled: false, loginGeneration: "synthetic-usage-login" };
 const json = data => Response.json({ success: true, data });
 const profile = () => json({ id: 123, username: "alice", quota: 2000000, used_quota: 1000000 });
 const item = id => ({ ...(id === undefined ? {} : { id }), type: 2, quota: 1, created_at: timestamp, user_id: 123, request_id: `req-${String(id ?? 0).padStart(6, "0")}-end` });

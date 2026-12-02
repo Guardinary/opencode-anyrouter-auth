@@ -6,7 +6,7 @@ import { saveAccount, readAccount } from "../lib/accounts.mjs";
 const origin = "https://anyrouter.top", url = `${origin}/api/user/self`;
 const arg = "0123456789abcdef0123456789abcdef01234567";
 const known = `<script>var arg1='${arg}'; /* algorithm data only */</script>`;
-const account = () => ({ mode: "session", site: "top", siteURL: origin, userId: "123", session: "session=synthetic", headers: "" });
+const account = () => ({ mode: "github", site: "top", siteURL: origin, userId: "123", session: "session=synthetic", headers: "" });
 
 test("the known arg1 vector is solved without executing remote JavaScript", () => {
   assert.equal(solveWafChallenge(known), "acw_sc__v2=d2c7186598ab1a508a4f6064e4fa746323ab17c6");
@@ -53,11 +53,11 @@ test("a challenge GET cannot resurrect a server-deleted login cookie", async () 
   assert.doesNotMatch(seen[1], /session=/);
   assert.match(seen[1], /acw_sc__v2=/);
 });
-test("new credentials persist a jar and generation, not duplicated raw Cookie strings", () => {
+test("new credentials persist a generation but never a raw Cookie jar", () => {
   const auth=saveAccount({...account(),key:""});
   const state=JSON.parse(auth.refresh);
   assert.equal(state.session,undefined); assert.equal(state.cookie,undefined);
-  assert.equal(state.sessionState.origin,origin); assert.ok(state.loginGeneration);
+  assert.equal(state.sessionState,undefined); assert.ok(state.loginGeneration);
   assert.equal(readAccount(auth).userId,"123");
 });
 test("a pre-aborted operation issues zero site requests", () => {

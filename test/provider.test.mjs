@@ -16,7 +16,7 @@ const status = (extra = {}) => json({ turnstile_check: false, quota_per_unit: 50
 const key = { id: 7, status: 1, key: "found-model-key", expired_time: -1, unlimited_quota: true };
 
 const account = (extra = {}) => ({
-  mode: "session",
+  mode: "password",
   site: "top",
   siteURL: "https://anyrouter.top",
   apiBase: "https://anyrouter.top/v1",
@@ -168,7 +168,7 @@ test("PAT login is read-only, verifies the UID and never opts into check-in", as
   const saved = readAccount(asAuth(result));
   assert.equal(saved.mode, "access-token");
   assert.equal(saved.checkinEnabled, false);
-  assert.equal(saved.accessToken, "");
+  assert.equal(saved.accessToken, undefined);
   assert.equal(saved.browserAccessToken, pat);
   assert.equal(saved.key, "");
   assert.ok(h.calls.every(call => call.init.method === "GET"));
