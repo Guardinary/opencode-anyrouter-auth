@@ -49,7 +49,8 @@ test("installed host RPC: modern password login, Bearer quota/check-in, key impo
   assert.equal(preview.models.find(model => model.id === "gpt-6.1-sol").image, true);
   await assert.rejects(rpc("apiKey", { provider: "anyrouter", method: 0, key: "", inputs: {} }), /not an API key method/);
 
-  // Explicit modern password login returns a Bearer; no password or Cookie is saved.
+  // Explicit modern password login owns its rotating refresh credential, but
+  // no password or business-request Cookie is saved.
   fixture.state.modernPasswordLogin = true;
   const answers = { username: "alice", password: "site-password", modelKey: "", usagePat: "" };
   const asked = [], filled = {};
@@ -76,6 +77,7 @@ test("installed host RPC: modern password login, Bearer quota/check-in, key impo
   assert.equal(state.session, undefined);
   assert.equal(state.sessionState, undefined);
   assert.equal(state.browserAccessToken, fixture.state.browserBearer);
+  assert.equal(state.loginRefresh.value, fixture.state.refreshToken);
   assert.ok(state.loginGeneration);
 
   // A site-only Bearer account cannot test models until a real model Key is present.
@@ -100,7 +102,23 @@ test("installed host RPC: modern password login, Bearer quota/check-in, key impo
   assert.deepEqual(usageReads.map(req => req.path), ["/api/user/self", "/api/log/self"]);
   assert.equal(usageReads.every(req => req.headers.authorization === `Bearer ${fixture.state.browserBearer}` && !req.headers.cookie && !req.headers["new-api-user"]), true);
 
-  // Modern check-in uses the same login JWT.
+  // Simulate a later expired access JWT without a sleep or a live session.
+  const latestAuth = (await storedAuth(fixture))[accountName];
+  const expiredBearer = `eyJhbGciOiJIUzI1NiJ9.${Buffer.from(JSON.stringify({ exp: Math.floor(Date.now() / 1000) - 1, sid: state.loginRefresh.sid, sub: "123" })).toString("base64url")}.synthetic-expired`;
+  const stale = saveAccount({ ...readAccount(latestAuth), browserAccessToken: expiredBearer }, latestAuth);
+  await rpc("import", { provider: "anyrouter", key: accountName, auth: stale });
+  const beforeRenew = fixture.requests.length;
+  const renewedUsage = (await rpc("usage", { provider: "anyrouter", account: accountName, proxy: "direct" })).result;
+  assert.equal(renewedUsage.balance, "$24.691356");
+  const renewalRequests = fixture.requests.slice(beforeRenew);
+  assert.deepEqual(renewalRequests.map(req => `${req.method} ${req.path}`), ["POST /api/user/auth/refresh", "GET /api/user/self", "GET /api/user/self", "GET /api/log/self"]);
+  assert.equal(renewalRequests[0].headers.authorization, undefined);
+  const renewedAuth = (await storedAuth(fixture))[accountName];
+  assert.equal(readAccount(renewedAuth).loginRefresh.value, fixture.state.refreshToken);
+  assert.notEqual(readAccount(renewedAuth).loginRefresh.value, state.loginRefresh.value);
+  assert.equal(readAccount(renewedAuth).loginGeneration, state.loginGeneration);
+
+  // Modern check-in uses the renewed login JWT.
   const beforeCheckin = fixture.requests.length;
   const checked = (await rpc("checkin", { provider: "anyrouter", account: accountName, proxy: "direct" })).result;
   assert.equal(checked.outcome, "claimed");

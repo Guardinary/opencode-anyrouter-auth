@@ -13,7 +13,8 @@
 | 本站 Session 与 WAF Cookie | 官方 HTTPS 站点的账号／余额／签到请求，按精确 URL 作用域筛选 | 宿主账号 refresh 中的版本化 `sessionState` jar |
 | 本站密码 | 显式密码登录的单次认证 POST；只用于取得新版 Bearer | 不保存密码；旧记录中的密码仅可读取，不再用于签到恢复 |
 | 系统访问令牌（旧版） | 已停用：rc.52 返回 `ACCESS_TOKEN_LEGACY_RETIRED`；插件本地拒绝，不发送旧令牌或 `New-Api-User` | 同一宿主账号记录（只读迁移，不再用于站点请求） |
-| 新版 PAT／短期 Bearer | 官方 `GET /api/user/self` 与同一操作验证 UID 后的有界消费日志。仅短期登录 JWT 可在宿主签到操作中额外访问 `GET/POST /api/user/checkin`；绑定用量的 PAT 不调用签到或 Key 接口。单独的 PAT 导入只有明确选择时才读取本人一个已有完整 Key，不创建／修改／轮换 | 仅在本人 UID 验证成功后写入宿主账号 `refresh`；不保存刷新 Cookie 或接管刷新 |
+| 新版 PAT／短期 Bearer | 官方 `GET /api/user/self` 与同一操作验证 UID 后的有界消费日志。仅短期登录 JWT 可在宿主签到操作中额外访问 `GET/POST /api/user/checkin`；绑定用量的 PAT 不调用签到或 Key 接口。单独的 PAT 导入只有明确选择时才读取本人一个已有完整 Key，不创建／修改／轮换 | 仅在本人 UID 验证成功后写入宿主账号 `refresh`；浏览器交接不导入刷新 Cookie，独立密码会话的 RT 单独存储 |
+| 密码登录取得的独立 RT | 仅官方 `POST /api/user/auth/refresh`，带本 SID 与 Origin，不带模型 Key 或 PAT；业务接口仍只用 JWT | 宿主 `refresh` 内的 `loginRefresh:{sid,value,expiresAt}`；绝对期限不会因使用延长 |
 | 模型 API Key | 官方 HTTPS origin 上允许的模型／模型列表／Key 账单接口 | 宿主原生 `key` 或 OAuth 记录的 `access` |
 | 浏览器客户端头 | 只限本站导入会话的账号请求 | 单独的 `siteHeaders` |
 | 自定义模型头 | 只限模型请求，不可覆盖受管认证、Cookie、Host、代理认证或长度字段 | 账号设置 |
@@ -40,6 +41,7 @@
 - 已换登录或退出后，旧使用量／签到操作不能把旧 Cookie 写回。
 - 保存只补丁式更新插件拥有的字段，保留最新宿主 metadata、账号名、UID、Key 和未知 refresh 字段。
 - 已确认签到成功不因存储失败变成可重试的失败；显式保存失败不自动尝试第二次。
+- 续期先持久化退役旧 RT，再发送单次 POST；失败、取消或未确认的新状态不能把旧 RT 恢复。新 RT 只在同 SID、JWT UID 和独立 `self` 都验证成功后保存。绑定 PAT 的读取不续期或改写登录会话。
 - **这些不是跨进程原子 CAS。** 宿主 `auth.set` 是整个记录替换；别的进程在最终检查与写入之间仍可产生竞争。旧凭据没有 generation 且完全相同的 ABA 变化也无法仅凭值识别。
 
 插件不创建额外密钥文件或定时账号池。实际权限、加密、备份与同步策略取决于宿主和操作系统；不要假定所有宿主都提供加密。其他同权限插件／本地进程仍可能读取宿主秘密。

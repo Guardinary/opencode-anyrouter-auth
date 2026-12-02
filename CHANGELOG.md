@@ -4,6 +4,8 @@
 
 ## [Unreleased]
 
+- 密码登录可保留自己创建的独立续期会话：JWT 到期后按需使用官方 refresh 接口，保存轮换后的 RT，不保存密码，也不接管主浏览器 Cookie。绑定 PAT 的用量查询不消耗登录 RT；网络不确定或保存失败不重用旧 RT，需重新登录。模型 Key 不受影响。
+
 ## [0.2.7] — 2026-12-01（旧运行时清理与响应兼容）
 
 - 修复 [#1](<https://github.com/Guardinary/opencode-anyrouter-auth/issues/1>)：宿主遗漏 `Content-Encoding` 时仍能有界解压控制台 gzip 响应，避免把 WAF 响应解码失败误报为代理或网络问题。压缩体与解压后正文共用同一大小上限，限流和签到请求规则不变。

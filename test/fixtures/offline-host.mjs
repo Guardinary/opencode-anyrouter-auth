@@ -62,9 +62,25 @@ export async function openOfflineFixture(bun) {
       if (url.pathname === "/api/user/login" && req.method === "POST") {
         if (!state.modernPasswordLogin) return send({ success: false, message: "modern password login required" }, 400);
         const exp = Math.floor(Date.now() / 1000) + 900;
-        state.browserBearer = `eyJhbGciOiJIUzI1NiJ9.${Buffer.from(JSON.stringify({ exp })).toString("base64url")}.synthetic-signature`;
-        return send({ success: true, data: { access_token: state.browserBearer, token_type: "Bearer", access_expires_at: exp, user: profile } }, 200,
-          { "set-cookie": "synthetic_refresh=never-persist; Path=/api/user/auth; HttpOnly" });
+        state.refreshSID = "11111111-2222-4333-8444-555555555555";
+        state.refreshExpires = Math.floor(Date.now() / 1000) + 86400;
+        state.refreshToken = `${state.refreshSID}.${"a".repeat(64)}`;
+        state.browserBearer = `eyJhbGciOiJIUzI1NiJ9.${Buffer.from(JSON.stringify({ exp, sid: state.refreshSID, sub: "123" })).toString("base64url")}.synthetic-signature`;
+        return send({ success: true, data: { access_token: state.browserBearer, token_type: "Bearer", access_expires_at: exp, user: profile,
+          session: { sid: state.refreshSID, expires_at: state.refreshExpires } } }, 200,
+          { "set-cookie": `new_api_refresh=${state.refreshToken}; Path=/api/user/auth; HttpOnly; SameSite=Strict; Max-Age=86400` });
+      }
+      if (url.pathname === "/api/user/auth/refresh") {
+        if (req.method !== "POST" || !state.refreshToken || req.headers.cookie !== `new_api_refresh=${state.refreshToken}` ||
+            req.headers["x-auth-session"] !== state.refreshSID || req.headers.authorization || req.headers.origin !== "https://anyrouter.top") {
+          return send({ success: false, code: "AUTH_UNAUTHORIZED" }, 401);
+        }
+        const exp = Math.floor(Date.now() / 1000) + 900;
+        state.refreshToken = `${state.refreshSID}.${"b".repeat(64)}`;
+        state.browserBearer = `eyJhbGciOiJIUzI1NiJ9.${Buffer.from(JSON.stringify({ exp, sid: state.refreshSID, sub: "123" })).toString("base64url")}.synthetic-renewed`;
+        return send({ success: true, data: { access_token: state.browserBearer, token_type: "Bearer", access_expires_at: exp, user: profile,
+          session: { sid: state.refreshSID, expires_at: state.refreshExpires } } }, 200,
+          { "set-cookie": `new_api_refresh=${state.refreshToken}; Path=/api/user/auth; HttpOnly; SameSite=Strict; Max-Age=86400` });
       }
       const bearerReady = () => [state.browserBearer, state.usagePat].filter(Boolean).some(token => req.headers.authorization === `Bearer ${token}`) && !req.headers.cookie && !req.headers["new-api-user"];
       if (url.pathname === "/api/user/self") {
