@@ -2,6 +2,9 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createLoginMethods } from "../lib/login-methods.mjs";
 import { createModelClient } from "../lib/model-client.mjs";
+import { SiteError, readBoundedText } from "../lib/site-response.mjs";
+import { SiteError as PublicSiteError } from "../lib/site-client.mjs";
+import { gzipSync } from "node:zlib";
 
 test("login methods can be constructed independently without starting network or browsers", async () => {
   let requests = 0;
@@ -31,4 +34,14 @@ test("standalone model client preserves streaming choice and never receives site
   const refused = await client.fetch("https://untrusted.example/v1/responses", { method: "POST", body: '{}' });
   assert.equal(refused.status, 400);
   assert.equal(requests.length, 1);
+});
+
+test("site response utilities retain public error identity and bounded gzip decoding", async () => {
+  assert.equal(SiteError, PublicSiteError, "moving the class must not break instanceof guards");
+  const payload = '{"success":true,"data":{"quota":1}}';
+  assert.equal(await readBoundedText(new Response(gzipSync(payload))), payload);
+  const error = new SiteError("rate-limit", "synthetic limit", { status:429, retryAfterMs:60000 });
+  assert.ok(error instanceof PublicSiteError);
+  assert.equal(error.kind, "rate-limit");
+  assert.equal(error.retryAfterMs, 60000);
 });
