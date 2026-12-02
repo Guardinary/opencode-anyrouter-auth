@@ -3,12 +3,10 @@ import test from "node:test";
 import {
   createSiteClient,
   mergeCookies,
-  parseSessionHandoff,
   quotaNumber,
   solveWafChallenge
 } from "../lib/site-client.mjs";
 import { customHeaders, inferenceHeaders } from "../lib/headers.mjs";
-import { SITES } from "../lib/accounts.mjs";
 
 const json = (data, headers = {}) => new Response(JSON.stringify({ success: true, data }), {
   headers: { "content-type": "application/json", ...headers }
@@ -211,32 +209,6 @@ test("Tengine rate limiting, custom denial and security-level WAF are classified
   assert.equal(solvable.calls[1].init.headers.get("cookie"), "acw_sc__v2=d2c7186598ab1a508a4f6064e4fa746323ab17c6");
 });
 
-test("session handoff accepts AnyRouter cURL and WAF cookies but rejects other sites and unsafe input", async () => {
-  const pasted = "curl 'https://anyrouter.top/api/user/self' -H 'New-Api-User: 123' -b 'session=site-secret; acw_tc=waf; acw_sc__v2=challenge' -H 'User-Agent: browser-client' -H 'Sec-CH-UA: \"Chrome\";v=\"143\"' -H 'Authorization: must-not-import' --compressed";
-  const handoff = parseSessionHandoff(pasted);
-  assert.equal(handoff.userId, "123");
-  assert.equal(handoff.session, "session=site-secret; acw_tc=waf; acw_sc__v2=challenge");
-  assert.deepEqual(handoff.siteHeaders, { "user-agent": "browser-client", "sec-ch-ua": "\"Chrome\";v=\"143\"" });
-
-  for (const text of [
-    "curl 'https://github.com/api/user/self' -H 'cookie: session=github' -H 'new-api-user: 123'",
-    "curl 'https://connect.linux.do/api/user/self' -H 'cookie: session=linuxdo' -H 'new-api-user: 123'",
-    "curl 'https://other.example/api/user/self' -H 'cookie: session=other' -H 'new-api-user: 123'",
-    "curl 'https://anyrouter.top/api/token/' -H 'cookie: session=site' -H 'new-api-user: 123'",
-    '{"cookie":"session=site"}',
-    '{"cookie":"session=site\\r\\nX-Secret: x","userId":"123"}',
-    "{}"
-  ]) {
-    assert.throws(() => parseSessionHandoff(text));
-  }
-
-  const legacy = harness([]);
-  await assert.rejects(
-    legacy.client.importSession(account({ siteURL: "https://legacy.example" }), '{"cookie":"session=site","userId":"123"}'),
-    { kind: "config" }
-  );
-});
-
 test("site operations reject API-only and unknown origins but accept the one API base", async () => {
   for (const state of [
     account({ userId: "123", session: "session=site", siteURL: "https://a-ocnfniawgw.cn-shanghai.fcapp.run" }),
@@ -249,15 +221,6 @@ test("site operations reject API-only and unknown origins but accept the one API
   const h = harness([json({ id: 123, quota: 0 })]);
   await h.client.self(account({ userId: "123", browserAccessToken: "synthetic-base-bearer", apiBase: "https://anyrouter.top/v1" }));
   assert.equal(h.calls[0].url, "https://anyrouter.top/api/user/self");
-});
-
-test("session import fails closed when the selected site returns another UID", async () => {
-  const h = harness([json({ id: 456, username: "other" })]);
-  const cURL = `curl '${SITES.top}/api/user/self' -H 'authorization: Bearer synthetic-inconsistent-bearer' -H 'new-api-user: 123'`;
-  await assert.rejects(
-    h.client.importSession(account(), cURL),
-    /不一致/
-  );
 });
 
 test("cookie merging handles Expires commas, WAF rotation and scoped deletion", () => {
@@ -365,28 +328,4 @@ test("site requests use browser headers and site-only overrides", async () => {
   }));
   assert.equal(override.calls[0].init.headers.get("user-agent"), "my-client");
   assert.equal(override.calls[0].init.headers.get("accept"), "application/xml");
-});
-
-test("session handoff accepts Chrome's `curl --url` output shape", async () => {
-  const pasted = [
-    "curl --url '" + SITES.top + "/api/user/self' \\",
-    "  -H 'accept: application/json, text/plain, */*' \\",
-    "  -H 'cache-control: no-store' \\",
-    "  -b 'acw_tc=waf; cdn_sec_tc=cdn; acw_sc__v2=solve; session=site-secret' \\",
-    "  -H 'new-api-user: 83237' \\",
-    "  -H 'pragma: no-cache' \\",
-    "  -H 'priority: u=1, i' \\",
-    "  -H 'referer: " + SITES.top + "/console/personal' \\",
-    "  -H 'sec-ch-ua: \"Not:A-Brand\";v=\"8\", \"Chromium\";v=\"156\", \"Google Chrome\";v=\"156\"' \\",
-    "  -H 'sec-fetch-mode: cors' \\",
-    "  -H 'user-agent: browser-client'",
-  ].join("\n");
-  const handoff = parseSessionHandoff(pasted);
-  assert.equal(handoff.userId, "83237");
-  assert.match(handoff.session, /^acw_tc=waf; cdn_sec_tc=cdn; acw_sc__v2=solve; session=site-secret$/);
-  assert.equal(handoff.siteHeaders["user-agent"], "browser-client");
-  assert.throws(
-    () => parseSessionHandoff(pasted.replace("/api/user/self", "/api/token/")),
-    /\/api\/user\/self/
-  );
 });

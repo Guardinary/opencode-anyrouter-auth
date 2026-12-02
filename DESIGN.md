@@ -31,9 +31,9 @@ magpie 负责账号文件、账号选择、路由／故障转移、并发上限�
 
 ## 2. 登录与已有 Key
 
-默认三个入口：官网登录交接与 PAT 用 OAuth 形状，原生模型 Key 用宿主 `api` 方法。高级插件选项 `legacyPasswordLogin` 可另启直接密码入口。密码／令牌返回 `method: auto`；官网登录中 GitHub/LinuxDO 独立会话也用 `auto`，临时 Chromium 通过本地 CDP 管道在官网换码前截获回调。选择短期会话交接则用 `method: code`，人工导入本站 `/api/user/self` 或个人仪表盘 cURL/Bearer JSON。仪表盘请求只用作 Bearer 来源，实际验证固定访问 `/api/user/self`；不导入其参数、Cookie 或其他客户端头，不主动刷新。旧 Cookie／UID 交接仍可被解析，但 rc.52 只接受 Bearer，不能用于站点请求；两套凭据不混发。
+默认三个入口：官网登录（GitHub/LinuxDO 独立会话）与 PAT 用 OAuth 形状，原生模型 Key 用宿主 `api` 方法。高级插件选项 `legacyPasswordLogin` 可另启直接密码入口。密码／令牌与 GitHub/LinuxDO 独立会话都返回 `method: auto`，临时 Chromium 通过本地 CDP 管道在官网换码前截获回调。官网登录只接受 GitHub/LinuxDO，选择缺失或非法时本地失败，不再有 `method: code` 的人工 cURL/Bearer 交接。旧 Cookie／UID 记录仍可被解析并给出迁移提示，但 rc.52 只接受 Bearer，不能用于站点请求；两套凭据不混发。
 
-显式密码连接至多发送一次认证 POST。新版只有明确允许普通密码且不需要加密或 Turnstile 时才发送；MFA 转交浏览器，不重放。验证 AuthBundle 中的 UID 与官方 `self` 一致后保存短期 Bearer；密码登录可另保存从该响应取得的有效 RT、SID 与固定期限，不保存密码。浏览器交接依旧不接管刷新 Cookie。登录回调不调用签到接口，不把登录成功当作奖励到账证明。新版凭据不进入旧 Key 发现。仅显式选择的独立 PAT 导入可以按目标 ID 读取一把已有完整模型 Key。新增未配置模型 Key 的新版账号按 UID 与凭据类型取独立的站点账号名，避免被 Magpie 与同 UID 的推理账号合并。站点登录可绑定经同 UID 校验的用量 PAT，写在独立字段；它只替换查询使用的凭据，不更新旧会话 Cookie，也不作为签到或推理凭据。
+显式密码连接至多发送一次认证 POST。新版只有明确允许普通密码且不需要加密或 Turnstile 时才发送；MFA 转交浏览器，不重放。验证 AuthBundle 中的 UID 与官方 `self` 一致后保存短期 Bearer；密码登录可另保存从该响应取得的有效 RT、SID 与固定期限，不保存密码。浏览器登录会话不接管主浏览器的刷新 Cookie。登录回调不调用签到接口，不把登录成功当作奖励到账证明。新版凭据不进入旧 Key 发现。仅显式选择的独立 PAT 导入可以按目标 ID 读取一把已有完整模型 Key。新增未配置模型 Key 的新版账号按 UID 与凭据类型取独立的站点账号名，避免被 Magpie 与同 UID 的推理账号合并。站点登录可绑定经同 UID 校验的用量 PAT，写在独立字段；它只替换查询使用的凭据，不更新旧会话 Cookie，也不作为签到或推理凭据。
 
 模型 Key 与站点秘密分离：
 

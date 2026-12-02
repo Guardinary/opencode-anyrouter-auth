@@ -1,13 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createProvider } from "../lib/provider.mjs";
-import { parseSessionHandoff, createSiteClient } from "../lib/site-client.mjs";
-import { accountCapabilities, readAccount } from "../lib/accounts.mjs";
+import { createSiteClient } from "../lib/site-client.mjs";
+import { accountCapabilities, readAccount, saveAccount } from "../lib/accounts.mjs";
 
 const origin = "https://anyrouter.top";
 const token = "synthetic.browser.access-token";
 const modelKey = "sk-synthetic-separate-model";
-const request = `curl '${origin}/api/user/self' \\\n  -H 'authorization: Bearer ${token}' \\\n  -b 'synthetic_refresh=private-synthetic-refresh'`;
 const profile = (id = 41) => Response.json({ success: true, data: { id, username: "fixture-user", quota: 500000, used_quota: 0 } });
 
 const now = Date.parse("2026-11-29T18:00:00+08:00");
@@ -15,51 +14,70 @@ const beijingMidnight = Date.parse("2026-11-29T00:00:00+08:00") / 1000;
 const row = (id, overrides = {}) => ({ id, user_id: 41, created_at: beijingMidnight, type: 2, quota: 2500, ...overrides });
 const page = (p, total, items) => Response.json({ success: true, data: { page: p, page_size: 100, total, items } });
 
+// The handoff paste path is gone. These tests cover the still-supported runtime
+// of a stored browser Bearer account (as produced by GitHub/LinuxDO/password
+// login): the fixture builds that record directly and verifies it through self.
 async function fixture({ self = profile, todaySpend = false, logs } = {}) {
-  let auth;
   const requests = [];
+  let auth;
+  const fetchImpl = async (url, init) => {
+    const parsed = new URL(url), path = parsed.pathname;
+    requests.push({ path, init });
+    if (path === "/api/log/self" && logs) {
+      assert.equal(init.method, "GET");
+      assert.equal(init.headers.get("authorization"), `Bearer ${token}`);
+      assert.equal(init.headers.get("new-api-user"), null);
+      assert.equal(init.headers.get("cookie"), null);
+      assert.equal(init.redirect, "manual");
+      assert.equal(parsed.searchParams.get("type"), "2");
+      assert.equal(parsed.searchParams.get("start_timestamp"), String(beijingMidnight));
+      assert.equal(parsed.searchParams.get("end_timestamp"), String(now / 1000));
+      assert.equal(parsed.searchParams.get("page_size"), "100");
+      return logs(Number(parsed.searchParams.get("p")), init.signal);
+    }
+    if (path === "/api/user/self") {
+      assert.equal(init.method, "GET");
+      assert.equal(init.headers.get("authorization"), `Bearer ${token}`);
+      assert.equal(init.headers.get("new-api-user"), null);
+      assert.equal(init.headers.get("cookie"), null);
+      assert.equal(init.redirect, "manual");
+      return self();
+    }
+    assert.equal(path, "/v1/responses");
+    assert.equal(init.headers.get("authorization"), `Bearer ${modelKey}`);
+    assert.equal(init.headers.get("cookie"), null);
+    return Response.json({ output: [{ type: "message", content: [{ type: "output_text", text: "fixture reply" }] }] });
+  };
   const hooks = await createProvider({ magpie: { option: (_id, option) => option === "site-today-spend" ? todaySpend : true }, client: { auth: { set: async ({ body }) => { auth = body; } } } }, {}, {
     now: () => now,
-    fetchImpl: async (url, init) => {
-      const parsed = new URL(url), path = parsed.pathname;
-      requests.push({ path, init });
-      if (path === "/api/log/self" && logs) {
-        assert.equal(init.method, "GET");
-        assert.equal(init.headers.get("authorization"), `Bearer ${token}`);
-        assert.equal(init.headers.get("new-api-user"), null);
-        assert.equal(init.headers.get("cookie"), null);
-        assert.equal(init.redirect, "manual");
-        assert.equal(parsed.searchParams.get("type"), "2");
-        assert.equal(parsed.searchParams.get("start_timestamp"), String(beijingMidnight));
-        assert.equal(parsed.searchParams.get("end_timestamp"), String(now / 1000));
-        assert.equal(parsed.searchParams.get("page_size"), "100");
-        return logs(Number(parsed.searchParams.get("p")), init.signal);
-      }
-      if (path === "/api/user/self") {
-        assert.equal(init.method, "GET");
-        assert.equal(init.headers.get("authorization"), `Bearer ${token}`);
-        assert.equal(init.headers.get("new-api-user"), null);
-        assert.equal(init.headers.get("cookie"), null);
-        assert.equal(init.redirect, "manual");
-        return self();
-      }
-      assert.equal(path, "/v1/responses");
-      assert.equal(init.headers.get("authorization"), `Bearer ${modelKey}`);
-      assert.equal(init.headers.get("cookie"), null);
-      return Response.json({ output: [{ type: "message", content: [{ type: "output_text", text: "fixture reply" }] }] });
-    },
+    fetchImpl,
   });
-  return { requests, hooks, getAuth: async () => auth, async login(value = request, inputs = {}) {
-    const flow = await hooks.auth.methods[0].authorize(inputs);
-    const result = await flow.callback(value);
-    if (result.type === "success") auth = { ...result, type: "oauth" };
-    return result;
+  const site = createSiteClient({ now: () => now, fetchImpl });
+  const baseAccount = extra => ({
+    mode: "session", site: "top", siteURL: origin, apiBase: `${origin}/v1`,
+    key: "", keyId: "", userId: "41", username: "fixture-user", password: "",
+    session: "", accessToken: "", headers: "", checkinEnabled: false,
+    browserAccessToken: token, loginGeneration: "synthetic-fixture", ...extra
+  });
+  return { requests, hooks, getAuth: async () => auth, async login(_handoff, inputs = {}) {
+    const state = baseAccount({ key: inputs.modelKey ?? "" });
+    // A console Bearer must never double as the inference Key (saveAccount enforces
+    // this too); reject before any network call.
+    if (state.key === token) return { type: "failed", error: "控制台 Bearer 不能作为模型 Key 使用。" };
+    try {
+      const verified = await site.profile(state);
+      const { type: _type, ...record } = saveAccount({ ...state, ...verified.account, username: verified.user?.username ?? state.username, userId: verified.account.userId ?? state.userId }, {}, now);
+      auth = { ...record, type: "oauth" };
+      return { type: "success", ...record };
+    } catch (error) {
+      return { type: "failed", error: error.message };
+    }
   } };
 }
 
-test("fresh browser Bearer handoff binds to server UID, not browser refresh Cookie", async () => {
+test("fresh browser Bearer account binds to server UID, not a browser refresh Cookie", async () => {
   const f = await fixture();
-  const result = await f.login(request, { modelKey });
+  const result = await f.login(undefined, { modelKey });
   assert.equal(result.type, "success", result.error);
   assert.equal(result.uid, "anyrouter:41");
   assert.equal(result.access, modelKey);
@@ -142,7 +160,7 @@ test("Bearer log requests require a verified profile and a bounded canonical con
   } finally { op.close(); }
 });
 
-test("browser Bearer handoff supports balance-only account without reading old token endpoints", async () => {
+test("browser Bearer balance-only account never reads old token endpoints", async () => {
   const f = await fixture();
   const result = await f.login();
   assert.equal(result.type, "success", result.error);
@@ -150,82 +168,28 @@ test("browser Bearer handoff supports balance-only account without reading old t
   assert.equal(f.requests.length, 1);
 });
 
-const dashboardPath = "/api/data/self?start_timestamp=1795951613&end_timestamp=1796038013&default_time=hour";
-const dashboardRequest = request.replace("/api/user/self", dashboardPath).replace(" -H", " -X 'GET' -H") + " -H 'User-Agent: ignore-this-copied-header'";
-
-test("Firefox dashboard cURL supplies only the session Bearer; login independently verifies self", async () => {
-  const f = await fixture();
-  const result = await f.login(dashboardRequest, { modelKey });
-  assert.equal(result.type, "success", result.error);
-  assert.equal(result.uid, "anyrouter:41");
-  assert.equal(result.access, modelKey);
-  assert.doesNotMatch(result.refresh, /private-synthetic-refresh|start_timestamp|ignore-this-copied-header/);
-  assert.deepEqual(f.requests.map(r => r.path), ["/api/user/self"]);
-  assert.notEqual(f.requests[0].init.headers.get("user-agent"), "ignore-this-copied-header");
-});
-
-test("flow dashboard cURL also verifies the supplied UID through self", async () => {
-  const f = await fixture();
-  const result = await f.login(dashboardRequest.replace("/api/data/self", "/api/data/flow/self") + " -H 'New-Api-User: 42'");
-  assert.equal(result.type, "failed");
-  assert.match(result.error, /用户 ID 不一致/);
-  assert.equal(await f.getAuth(), undefined);
-  assert.deepEqual(f.requests.map(r => r.path), ["/api/user/self"]);
-});
-
-test("dashboard handoff cannot import cookies, PAT, duplicate headers or another origin", async () => {
-  for (const value of [
-    dashboardRequest.replace(`-H 'authorization: Bearer ${token}'`, "-H 'New-Api-User: 41'"),
-    dashboardRequest.replace(token, `nap_${"Synthetic".padEnd(43, "x")}`),
-    dashboardRequest + ` -H 'Authorization: Bearer ${token}'`,
-    dashboardRequest.replace(origin, "https://outside.invalid"),
-    dashboardRequest.replace("/api/data/self", "/api/data/self/extra"),
-  ]) {
-    const f = await fixture();
-    const result = await f.login(value);
-    assert.equal(result.type, "failed");
-    assert.deepEqual(f.requests, []);
-  }
-});
-
-test("JSON handoff retains a supplied UID as a strict identity check", async () => {
-  const f = await fixture();
-  const input = JSON.stringify({ authorization: `Bearer ${token}`, userId: "42", cookie: "synthetic_refresh=ignored" });
-  const result = await f.login(input);
-  assert.equal(result.type, "failed"); assert.match(result.error, /用户 ID 不一致/);
-  assert.equal(await f.getAuth(), undefined);
-  assert.equal(f.requests.length, 1);
-});
-
-test("Bearer handoff rejects model keys, duplicate authorization, invalid UID and other destinations", () => {
-  for (const value of [request.replace("Bearer " + token, `Bearer ${modelKey}`), request + ` -H 'Authorization: Bearer ${token}'`,
-    request.replace(origin, "https://outside.invalid"), request.replace("/api/user/self", "/api/user/auth/refresh"),
-    JSON.stringify({ authorization: `Bearer ${token}`, userId: false }),
-    JSON.stringify({ authorization: `Bearer ${token}\r\nfoo` })]) assert.throws(() => parseSessionHandoff(value));
-});
-
 test("the console access token cannot also be installed as the inference key", async () => {
   const f = await fixture();
-  const result = await f.login(request, { modelKey: token });
+  const result = await f.login(undefined, { modelKey: token });
   assert.equal(result.type, "failed");
   assert.match(result.error, /模型 Key/);
   assert.equal(result.error.includes(token), false);
   assert.deepEqual(f.requests, []);
 });
 
-test("new console authorization refusal asks for a fresh self export and never invalidates the model key", async () => {
+test("new console authorization refusal asks for a fresh connection and never invalidates the model key", async () => {
   let count = 0;
   const f = await fixture({ self: () => count++ === 0 ? profile() : Response.json({ success: false, code: "AUTH_UNAUTHORIZED", message: `Unauthorized, invalid access token ${token}` }, { status: 401 }) });
-  assert.equal((await f.login(request, { modelKey })).type, "success");
+  assert.equal((await f.login(undefined, { modelKey })).type, "success");
   const result = await f.hooks.auth.usage(f.getAuth);
-  assert.match(result.error, /重新.*(?:self|Bearer)/i);
+  assert.match(result.error, /重新.*(?:连接|登录|PAT)/i);
   assert.equal(result.error.includes(token), false);
   assert.equal(result.signIn, "kept"); assert.deepEqual(result.windows, []);
   assert.equal((await f.getAuth()).access, modelKey);
   assert.equal(f.requests.length, 2);
 });
 
-test("expired JWT is rejected before handoff networking, but an unverified future JWT claim never establishes identity", async () => {
+test("expired JWT is rejected before networking, but an unverified future JWT claim never establishes identity", async () => {
   let reads = 0;
   const jwt = exp => ["eyJhbGciOiJIUzI1NiJ9", Buffer.from(JSON.stringify({ exp, sub: "41" })).toString("base64url"), "synthetic-signature"].join(".");
   const site = createSiteClient({ now: () => now, fetchImpl: async () => { reads++; return profile(42); } });
@@ -257,7 +221,7 @@ test("known WAF challenge keeps only edge cookies in the current Bearer GET, wit
   assert.equal(verified.account.session, "");
 });
 
-test("new AUTH_UNAUTHORIZED response for a legacy import points to the new export", async () => {
+test("new AUTH_UNAUTHORIZED response for a legacy record points to a fresh login", async () => {
   const site = createSiteClient({ fetchImpl: async () => Response.json({ success: false, code: "AUTH_UNAUTHORIZED", message: "Unauthorized, invalid access token" }, { status: 401 }) });
   await assert.rejects(site.self({ siteURL: origin, session: "session=synthetic-legacy", userId: "41" }), /Bearer|self/);
 });

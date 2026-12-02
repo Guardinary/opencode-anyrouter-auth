@@ -63,7 +63,7 @@ test("default login exposes only browser, PAT and native Key in order", async ()
   assert.match(pat.label, /PAT/);
   assert.match(key.label, /模型 API Key/);
   assert.deepEqual(browser.prompts.map(prompt => prompt.key), ["loginFlow", "modelKey", "usagePat"]);
-  assert.deepEqual(browser.prompts[0].options.map(option => option.value), ["github", "linuxdo", "handoff"]);
+  assert.deepEqual(browser.prompts[0].options.map(option => option.value), ["github", "linuxdo"]);
   const modelKey = browser.prompts.find(prompt => prompt.key === "modelKey");
   assert.match(modelKey.message, /可选/);
   assert.equal(modelKey.validate(""), undefined);
@@ -81,7 +81,7 @@ test("default login exposes only browser, PAT and native Key in order", async ()
   assert.deepEqual(legacy.auth.methods[3].prompts.map(p => p.key), ["username", "password", "modelKey", "usagePat"]);
 });
 
-test("password and access-token use auto; the unified website login uses a pasted code", async () => {
+test("password and access-token use auto; the website method requires a GitHub or LinuxDO choice", async () => {
   const hooks = await createProvider({}, { legacyPasswordLogin: true });
   // Password and PAT do their work in callback() with no code.
   for (const [index, inputs] of [[3, { username: "a", password: "b" }], [1, { accessToken: `nap_${"SyntheticPrompt".padEnd(43, "x")}` }]]) {
@@ -91,13 +91,13 @@ test("password and access-token use auto; the unified website login uses a paste
     assert.equal(typeof flow.callback, "function");
     assert.match(flow.instructions, /正在|登录/, `method ${index} explains what it is doing`);
   }
-  // The website method finishes from a pasted browser handoff.
-  for (const index of [0]) {
-    const flow = await hooks.auth.methods[index].authorize({});
-    assert.equal(flow.method, "code", `method ${index} finishes through the pasted handoff`);
-    assert.equal(flow.url, "https://anyrouter.top/sign-in");
-    assert.equal(typeof flow.callback, "function");
-    assert.match(flow.instructions, /api\/user\/self/, `method ${index} asks for the session cURL`);
+  // The website method must pick a GitHub or LinuxDO independent login; a
+  // missing or legacy handoff choice fails closed without a pasted-code path.
+  for (const inputs of [{}, { loginFlow: "handoff" }, { loginFlow: "unknown" }]) {
+    const flow = await hooks.auth.methods[0].authorize(inputs);
+    assert.equal(flow.type, "failed", `website login ${JSON.stringify(inputs)} must fail closed`);
+    assert.match(flow.error, /GitHub|LinuxDO/);
+    assert.equal(flow.callback, undefined);
   }
 });
 
@@ -174,51 +174,6 @@ test("PAT login is read-only, verifies the UID and never opts into check-in", as
   assert.ok(h.calls.every(call => call.init.method === "GET"));
   assert.equal(h.calls[0].init.headers.get("authorization"), `Bearer ${pat}`);
   assert.equal(h.calls[0].init.headers.get("new-api-user"), null);
-});
-
-test("unified website login imports a Bearer self handoff instead of replaying an OAuth code", async () => {
-  const token = "bearer-handoff-token";
-  const h = harness([
-    json({ id: 123, username: "alice", email: "alice@example.test" })
-  ]);
-  const hooks = await createProvider({}, { legacyPasswordLogin: true }, { fetchImpl: h.fetchImpl });
-  const flow = await hooks.auth.methods[0].authorize({});
-  assert.equal(flow.url, "https://anyrouter.top/sign-in");
-  assert.equal(flow.method, "code");
-  assert.equal(h.calls.length, 0);
-  const cURL = `curl 'https://anyrouter.top/api/user/self' -H 'authorization: Bearer ${token}' -H 'new-api-user: 123'`;
-  const result = await flow.callback(cURL);
-  assert.equal(result.type, "success", result.error);
-  const saved = readAccount(asAuth(result));
-  assert.equal(saved.mode, "session");
-  assert.equal(saved.checkinEnabled, false);
-  assert.equal(saved.key, "");
-  assert.equal(saved.browserAccessToken, token);
-  assert.equal(saved.password, "");
-  assert.deepEqual(h.calls.map(call => new URL(call.url).pathname), ["/api/user/self"]);
-  const reused = await flow.callback(cURL);
-  assert.equal(reused.type, "failed");
-});
-
-test("a wrong or unavailable profile fails closed before persistence", async t => {
-  for (const failure of ["wrong-user", "unavailable"]) {
-    await t.test(failure, async () => {
-      const h = harness([
-        failure === "wrong-user"
-          ? json({ id: 456, username: "bob", email: "other@example.test" })
-          : new Response("Unavailable", { status: 503 })
-      ]);
-      const hooks = await createProvider({}, { legacyPasswordLogin: true }, { fetchImpl: h.fetchImpl });
-      const flow = await hooks.auth.methods[0].authorize({});
-      const cURL = "curl 'https://anyrouter.top/api/user/self' -H 'authorization: Bearer synthetic-handoff-bearer' -H 'new-api-user: 123'";
-      const result = await flow.callback(cURL);
-      assert.equal(result.type, "failed");
-      assert.equal(result.access, undefined);
-      assert.equal(result.refresh, undefined);
-      assert.deepEqual(h.calls.map(call => new URL(call.url).pathname), ["/api/user/self"]);
-      assert.doesNotMatch(result.error, /site-secret|session=verified|other@example/);
-    });
-  }
 });
 
 test("the API-key method never calls the site", async () => {
