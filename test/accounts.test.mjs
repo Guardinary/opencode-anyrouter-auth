@@ -197,7 +197,7 @@ test("account capabilities separate inference, usage and check-in", () => {
   const bearer = readAccount(saveAccount(account({ mode: "github", key: "", password: "", checkinEnabled: false, browserAccessToken: jwt })));
   assert.deepEqual(accountCapabilities(bearer), { inference: false, usage: true, checkin: true });
   const patAccount = readAccount(saveAccount(account({ mode: "access-token", key: "", password: "", session: "", browserAccessToken: pat })));
-  assert.deepEqual(accountCapabilities(patAccount), { inference: false, usage: true, checkin: false });
+  assert.deepEqual(accountCapabilities(patAccount), { inference: false, usage: true, checkin: true });
 });
 
 test("retired session and legacy-session records reject cleanly and never become empty accounts", () => {

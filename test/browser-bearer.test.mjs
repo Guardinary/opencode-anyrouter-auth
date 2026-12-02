@@ -153,9 +153,9 @@ test("Bearer log requests require a verified profile and a bounded canonical con
     await assert.rejects(op.request(good), /校验.*身份/);
     await op.self();
     for (const bad of [good + "&user_id=42", good.replace("&type=2", "&type=1"), good.replace("p=1", "p=21"), good.replace(String(beijingMidnight), String(beijingMidnight - 86400))]) {
-      await assert.rejects(op.request(bad), /只读|查询范围/);
+      await assert.rejects(op.request(bad), /只支持|查询范围/);
     }
-    await assert.rejects(op.request(good, { body: {} }), /只读/);
+    await assert.rejects(op.request(good, { body: {} }), /只支持/);
     assert.deepEqual(paths, ["/api/user/self"]);
   } finally { op.close(); }
 });
@@ -202,8 +202,8 @@ test("expired JWT is rejected before networking, but an unverified future JWT cl
 test("a browser Bearer cannot trigger credential relay to non-self paths or refresh", async () => {
   const site = createSiteClient({ fetchImpl: async () => assert.fail("must not request") });
   const account = { siteURL: origin, browserAccessToken: token, userId: "41" };
-  await assert.rejects(site.request(account, "/api/user/auth/refresh", { body: {} }), /暂不支持|只读/);
-  await assert.rejects(site.request(account, "/api/token/"), /暂不支持|只读/);
+  await assert.rejects(site.request(account, "/api/user/auth/refresh", { body: {} }), /只支持|不支持/);
+  await assert.rejects(site.request(account, "/api/token/"), /只支持|不支持/);
 });
 
 test("known WAF challenge keeps only edge cookies in the current Bearer GET, with no persisted jar", async () => {

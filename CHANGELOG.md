@@ -4,6 +4,7 @@
 
 ## [Unreleased]
 
+- PAT 现在可直接签到：需要 `wallet:read`（读取签到状态）和 `wallet:write`（提交签到）。OAuth/密码账号绑定的 PAT 优先用于签到，仅当 PAT 明确缺少 wallet scope 时回退登录 JWT；网络或凭据失败不静默回退。余额、今日消耗、站外同步和已有 Key 导入继续使用 PAT 路径。
 - 按职责拆分 Provider 的登录编排与模型客户端、站点响应解码和独立 RT 管理；保留公开入口、五种登录和所有安全/业务契约，不增加依赖或功能开关。
 - 修复 OAuth CDP 写管道断连导致未处理异常的问题；登录核验结束和刷新请求发送前重新检查 RT 有效期，过期不报成功或发请求。业务保存不再回灌已移除的 `siteHeaders`/`endpoint`/`apiEndpoint` 字段。
 - 密码、LinuxDO、GitHub 三种登录统一以取得 RT 为成功条件；密码登录缺少有效 `new_api_refresh`/SID 时直接失败，不再保留短期会话。

@@ -82,7 +82,7 @@ test('PAT-only default and normal site operations cannot reveal a Key', async ()
   assert.deepEqual(requests, ['GET /api/user/self']);
   const op = createSiteClient({ fetchImpl: async () => assert.fail('secret route must not run') }).openSession({ siteURL: origin, browserAccessToken: pat });
   try {
-    await assert.rejects(op.request('/api/token/7/key', { body: {} }), /暂不支持/);
+    await assert.rejects(op.request('/api/token/7/key', { body: {} }), /只支持|不支持/);
     await assert.rejects(op.importPatKey('7'), /未授权/);
   } finally { op.close(); }
 });

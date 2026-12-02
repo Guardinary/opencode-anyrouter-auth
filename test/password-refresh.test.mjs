@@ -210,7 +210,7 @@ test("a recent cached sample cannot prevent renewal when its JWT expires", async
   assert.equal(h.rotations(), 1);
 });
 
-test("bound PAT billing never consumes the login's RT, while check-in can renew it", async () => {
+test("a bound PAT handles check-in and billing without consuming the login's RT", async () => {
   const usagePat = `nap_${"SyntheticRefreshBinding".padEnd(43, "x")}`;
   const h = await fixture({ connectInputs: { usagePat }, magpie: { option: () => false } });
   h.advance();
@@ -218,7 +218,8 @@ test("bound PAT billing never consumes the login's RT, while check-in can renew 
   assert.equal(h.rotations(), 0);
   assert.equal(readAccount(await h.getAuth()).loginRefresh.value, rt("a"));
   assert.equal((await h.checkin()).outcome, "done");
-  assert.equal(h.rotations(), 1);
+  assert.equal(h.rotations(), 0, "a bound PAT owns check-in; the login RT stays untouched");
+  assert.equal(readAccount(await h.getAuth()).loginRefresh.value, rt("a"));
   assert.equal(readAccount(await h.getAuth()).usagePat, usagePat);
 });
 

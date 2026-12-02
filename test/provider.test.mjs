@@ -145,7 +145,7 @@ test("Turnstile blocks password login without sending credentials", async () => 
   assert.equal(new URL(h.calls[0].url).pathname, "/api/status");
 });
 
-test("PAT login is read-only, verifies the UID and never opts into check-in", async () => {
+test("PAT login verifies the UID read-only and leaves check-in to the host", async () => {
   const pat = `nap_${"SyntheticProvider".padEnd(43, "x")}`;
   const h = harness([
     json({ id: 123, username: "alice", email: "alice@example.test" })

@@ -45,8 +45,18 @@ magpie quota anyrouter --json
 | **AnyRouter 账号密码** | 本站用户名/邮箱与密码；模型 Key 和用量 PAT 可选 | 有效登录 JWT 可签到，独立会话可按需续期 |
 | **LinuxDO 登录** | 在独立浏览器窗口完成 LinuxDO 授权；模型 Key 和用量 PAT 可选 | 有效登录 JWT 可签到，独立会话可按需续期 |
 | **GitHub 登录** | 在独立浏览器窗口完成 GitHub 授权；模型 Key 和用量 PAT 可选 | 有效登录 JWT 可签到，独立会话可按需续期 |
-| **PAT 连接** | 粘贴 `nap_` PAT，选择是否导入已有模型 Key；也可手填已有完整模型 Key | 不支持 |
+| **PAT 连接** | 粘贴 `nap_` PAT，选择是否导入已有模型 Key；也可手填已有完整模型 Key | 支持（需 `wallet:read` + `wallet:write`） |
 | **模型 API Key** | 只填已有完整模型 Key | 不支持 |
+
+### PAT 与 OAuth 的取舍
+
+PAT 现在可以覆盖插件所需的全部站点操作：余额/累计、今日消耗、站外同步（仅无模型 Key 账号）、读取本人已有模型 Key（需 `api_key:read` + `api_key:reveal`）以及签到（需 `wallet:read` + `wallet:write`）。OAuth 仍有三个实际优势：
+
+- **自动续期**：OAuth 登录创建独立 RT，JWT 到期可按需续期，绝对期限由站点决定（New API 默认最多 30 天）；PAT 到期只能重新创建。
+- **签到不依赖 wallet scope**：OAuth 登录 JWT 可直接签到；PAT 必须额外授予 `wallet:read`/`wallet:write`。绑定 PAT 只缺 wallet 权限时，插件会回退登录 JWT。
+- **桌面一键登录**：不需要先去控制台创建/复制 PAT；但要求 Magpie 所在机器有可见 Chromium 且网络出口一致。
+
+PAT 的优势是**无浏览器、可远程/无头运行、最小权限、可随时撤销且不保存 RT**。服务器、容器或远程 Magpie 优先 PAT；本机桌面且不想管理 PAT 过期时用 OAuth。若 PAT 已包含上述 scope，OAuth 的主要剩余价值就是自动续期和少一次令牌管理。
 
 旧版系统令牌已停用（rc.52 返回 `ACCESS_TOKEN_LEGACY_RETIRED`），PAT 入口只接受 `nap_` 令牌。旧密码登录账号（密码只在单次登录 POST 使用、不保存）仍可使用；旧系统令牌、旧扁平 metadata 记录与旧 `session`/`legacy-session` Cookie 记录不再支持，读取时提示重新连接。站点读写需通过 GitHub/LinuxDO 独立登录或改用 PAT；新登录表单不再询问邮箱和自定义请求头。
 
@@ -63,17 +73,17 @@ magpie quota anyrouter --json
 
 ### 个人访问令牌（PAT）
 
-在 AnyRouter 控制台手动创建专用 PAT，设定过期时间。按 [New API 官方契约](<https://github.com/QuantumNous/new-api/blob/main/docs/authentication.md>)，`profile:read` 用于余额和累计消耗，`usage:read` 用于默认开启的今日消耗和手动开启的站外同步。只想查余额和累计消耗时，可只授予 `profile:read`，并关闭「查询站点今日消耗（PAT 账号）」。不需要 `api_key:read` 或全权限。
+在 AnyRouter 控制台手动创建专用 PAT，设定过期时间。按 [New API 官方契约](<https://github.com/QuantumNous/new-api/blob/main/docs/authentication.md>) 和 [rc.52 路由 scope](<https://github.com/QuantumNous/new-api/blob/v1.0.0-rc.52/middleware/access_token_routes.go>)，`profile:read` 用于余额和累计消耗，`usage:read` 用于今日消耗和站外同步，`wallet:read`/`wallet:write` 用于签到状态和签到 POST。只想查余额和累计消耗时，可只授予 `profile:read`，并关闭「查询站点今日消耗（PAT 账号）」。需要签到才授予 `wallet:read`、`wallet:write`；不需要 `api_key:read` 或全权限。PAT 有效期由创建时决定，到期只能重新创建，不能像 OAuth RT 一样自动续期。
 
 在 Magpie 选择「PAT 连接」，粘贴 `nap_` 开头的 PAT，不用填写 UID。只查额度时选「不自动导入」并留空模型 Key；想连模型时可手填已有完整 Key，或选择「自动导入唯一可用的模型 Key」。自动导入不问 ID；如果有多把可用 Key，再选择「高级：指定要导入的 Key ID」并输入目标 ID。由 PAT 导入需要 `api_key:read` 和 `api_key:reveal`，不需要 `api_key:write`。导入失败不会悄悄保存成余额账号，也不会创建、删除、轮换或批量导出 Key。
 
-官网浏览器登录或密码登录也可填写「绑定 PAT」，不必先建一个 PAT 账号。会话和 PAT 各经 `self` 验证，UID 必须一致。绑定的 PAT 优先用于余额、今日消耗及允许的站外同步；PAT 被拒绝时不自动切回登录会话。签到继续用登录会话，模型继续用独立 Key。已有站点账号通过重新连接时填写、更换或清除绑定；Magpie 当前插件入口没有保存后原地编辑凭据的表单。若现在只有「模型 API Key」账号，可以另添加只读 PAT 账号，或用「PAT 连接」导入同一把 Key；不自动猜测两个账号的归属。旧版系统令牌已停用，请改用 `nap_` PAT。
+官网浏览器登录或密码登录也可填写「绑定 PAT」，不必先建一个 PAT 账号。会话和 PAT 各经 `self` 验证，UID 必须一致。绑定的 PAT 优先用于余额、今日消耗、站外同步和签到；额度读取遇到 PAT 拒绝时不回退登录会话。签到如果只因 PAT 缺少 `wallet:read`/`wallet:write` 被拒绝，会改用登录会话，避免只读 PAT 用户失去签到；其他网络或凭据失败不静默回退。模型继续用独立 Key。已有站点账号通过重新连接时填写、更换或清除绑定；Magpie 当前插件入口没有保存后原地编辑凭据的表单。若现在只有「模型 API Key」账号，可以另添加只读 PAT 账号，或用「PAT 连接」导入同一把 Key；不自动猜测两个账号的归属。旧版系统令牌已停用，请改用 `nap_` PAT。
 
 ### 账号密码
 
 新版仅在站点明确允许普通密码登录且不要求加密或 Turnstile 时发送一次认证请求；需要 MFA 或站点不明确支持时，改用浏览器或 PAT。密码登录只有在 `self` 核验账号且站点返回有效的 `new_api_refresh`、会话 SID 和短期 Bearer 后才算成功；三项缺一、或核验完成时已过期，都视为登录失败，不保留短期会话。**不保存密码，不复制主浏览器的刷新 Cookie**，登录不额外签到。需要推理时另填完整模型 Key。
 
-「AnyRouter 账号密码」始终显示在登录菜单中，不需要插件开关。该入口创建自己的控制台会话；旧的密码登录账号需重新连接一次才能取得续期凭据。当 JWT 到期后，后续额度读取、允许的站外同步或待执行签到会按需续期；不定时保活、不自动重登。会话的绝对期限仍由站点决定（New API 默认最多 30 天）；续期凭据缺失或失效时必须重新登录。绑定 PAT 后的额度读取不消耗登录会话的 RT，签到仍由 Magpie 调度。
+「AnyRouter 账号密码」始终显示在登录菜单中，不需要插件开关。该入口创建自己的控制台会话；旧的密码登录账号需重新连接一次才能取得续期凭据。当 JWT 到期后，后续额度读取、允许的站外同步或待执行签到会按需续期；不定时保活、不自动重登。会话的绝对期限仍由站点决定（New API 默认最多 30 天）；续期凭据缺失或失效时必须重新登录。绑定 PAT 后的额度读取和签到不消耗登录会话的 RT；签到优先用具备 wallet 权限的绑定 PAT。签到仍由 Magpie 调度。
 
 续期前必须能保存账号状态。为避免网络中断或宿主重启后重放已轮换的旧 RT，插件在发送前先将这一代凭据从宿主记录中退役，只在新 JWT、SID、账号和新 RT 都验证成功后再保存。续期被拒、返回异常或保存失败时不盲目重试旧 RT，需要重新登录；这可能牺牲一次临时故障后的自动恢复，但不会因此误报模型 Key 失效。不要把同一套 RT 分享给多个进程：宿主账号写入不是跨进程原子 CAS。
 
@@ -92,7 +102,8 @@ magpie quota anyrouter --json
 
 **登录不等于签到。** 在 Magpie 的「设置 → 额度」开启签到后，宿主调用 `auth.checkin`；登录、查余额和同步不会代签到，也不会根据余额变化推断奖励到账。
 
-- **新版控制台**：需要尚未过期的登录 JWT（由 GitHub/LinuxDO 独立登录或显式密码登录获取）。先核对 `/api/user/self`，再读 `/api/user/checkin`，只有站点确认开放且尚未签到时，才向同路径提交一次签到。已签到不再提交；PAT 和模型 Key 都不能签到。登录 JWT 过期时需重新登录或续期；密码或 OAuth 登录取得的独立 RT 可在签到前续期。需要验证码时仍交给用户，插件不自动重登。
+- **PAT 账号**：直接使用 `nap_` PAT，签到需要该 PAT 具备 `wallet:read` 和 `wallet:write`。先读 `/api/user/checkin` 状态，站点明确开放且今日未签时才提交一次 POST；缺少任一 scope 会明确提示 `wallet:read` 或 `wallet:write`，不会提交部分签到。
+- **GitHub/LinuxDO/密码账号**：优先使用已绑定且具备 wallet 权限的 PAT；没有绑定 PAT，或绑定 PAT 只缺 wallet 权限时，使用登录 JWT。JWT 过期时可由独立 RT 续期；其他 PAT 网络/凭据失败不会静默回退。需要验证码时仍交给用户，插件不自动重登。
 - **旧版会话记录：** 旧版 `session`/`legacy-session` 账号与 Cookie 持久化已不再支持：读取时在本地返回「请重新登录」提示、不联网，也不会被静默转成空账号。旧扁平凭据与不透明系统令牌记录也在本地拒绝，不解析为可用账号。请改用 GitHub/LinuxDO 独立登录或 PAT。
 - 每次 POST 都不重放，包括密码认证 POST；返回挑战或故障也不重发同一个 POST。
 - 只读 GET 遇到唯一、已知的 40-hex `arg1` 时做本地排列／XOR 计算，并最多重试一次。未知挑战和 CAPTCHA 交还浏览器，**从不执行 HTML 中的 JavaScript**。

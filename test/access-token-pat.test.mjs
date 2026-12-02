@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createProvider } from "../lib/provider.mjs";
-import { readAccount } from "../lib/accounts.mjs";
+import { accountCapabilities, readAccount } from "../lib/accounts.mjs";
 
 const pat = `nap_${"SyntheticFixture".padEnd(43, "x")}`;
 const modelKey = "sk-synthetic-independent-model";
@@ -46,7 +46,7 @@ test("a modern PAT needs no UID or model key and reads daily spend by default", 
   const quota = await f.hooks.auth.usage(getAuth);
   assert.equal(quota.balance, "$1.00");
   assert.match(quota.windows.find(w => w.name === "今日消耗")?.display ?? "", /^\$0\.25/);
-  assert.equal((await f.hooks.auth.checkin(getAuth)).outcome, "ineligible");
+  assert.equal(accountCapabilities(saved).checkin, true);
   assert.deepEqual(await f.hooks.auth.calls(getAuth), { calls: [] });
   assert.deepEqual(f.requests, ["/api/user/self", "/api/user/self", "/api/log/self"]);
 });

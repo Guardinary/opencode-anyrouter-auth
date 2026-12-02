@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createProvider } from '../lib/provider.mjs';
 import { createSiteClient } from '../lib/site-client.mjs';
-import { readAccount, saveAccount, usageAccount } from '../lib/accounts.mjs';
+import { accountCapabilities, readAccount, saveAccount, usageAccount } from '../lib/accounts.mjs';
 
 const now = 1800000000000;
 const jwt = `header.${Buffer.from(JSON.stringify({ exp: now / 1000 + 30 })).toString('base64url')}.signature`;
@@ -64,9 +64,7 @@ test('bound PAT continues daily reads after the sign-in JWT expires without repl
   const usage = await h.hooks.auth.usage(h.auth);
   assert.equal(usage.balance, '$1.00');
   assert.match(usage.windows.at(-1).display, /\$0\.00/);
-  const before = h.requests.length;
-  assert.equal((await h.hooks.auth.checkin(h.auth)).outcome, 'ineligible');
-  assert.equal(h.requests.length, before, 'an expired JWT never becomes a PAT check-in');
+  assert.equal(accountCapabilities(account).checkin, true, 'a bound PAT can check in with wallet scopes');
   const loader = await h.hooks.auth.loader(h.auth);
   assert.equal((await loader.fetch(`${origin}/v1/responses`, { method: 'POST', body: '{}' })).status, 200);
   assert.deepEqual(h.requests.slice(2), [['/api/user/self', `Bearer ${pat}`], ['/api/log/self', `Bearer ${pat}`], ['/v1/responses', `Bearer ${key}`]]);

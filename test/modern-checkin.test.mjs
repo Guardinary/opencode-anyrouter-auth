@@ -84,19 +84,17 @@ test("signing out during the modern status preflight prevents the mutation", asy
   assert.equal(h.writes.length, 0);
 });
 
-test("PAT and expired Bearer cannot send any check-in request", async () => {
-  for (const account of [state(pat, "access-token"), state(pat), state(token(time / 1000))]) {
-    const h = await fixture([], account);
-    assert.equal((await h.run()).outcome, "ineligible");
-    assert.deepEqual(h.requests, []);
-  }
+test("an expired Bearer without a renewable login session cannot send a check-in request", async () => {
+  const h = await fixture([], state(token(time / 1000)));
+  assert.equal((await h.run()).outcome, "ineligible");
+  assert.deepEqual(h.requests, []);
 });
 
 test("the check-in POST is not callable through raw Bearer requests or before self verification", async () => {
   const fetchImpl = async () => assert.fail("unverified check-in must not reach fetch");
   const op = createSiteClient({ fetchImpl, now: () => time }).openSession(state());
   try {
-    await assert.rejects(op.requestRaw("/api/user/checkin", { body: {}, operation: "每日签到" }), /只读|暂不支持/);
+    await assert.rejects(op.requestRaw("/api/user/checkin", { body: {}, operation: "每日签到" }), /只支持|不支持/);
     await assert.rejects(op.signIn(), /身份/);
   } finally { op.close(); }
 });
