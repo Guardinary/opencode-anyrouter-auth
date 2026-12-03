@@ -2,7 +2,7 @@
 
 本文件记录 `opencode-anyrouter-auth` 的版本变更。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [SemVer](https://semver.org/lang/zh-CN/)。
 
-## [Unreleased]
+## [0.3.0] — 2026-12-03（PAT-only 主分支）
 
 - 保留无模型 Key 的 PAT 账号原有宿主标识，重连更新原账号而不生成同 UID 重复账号；签到入口在读取凭据前后检查取消信号。
 - 新鲜余额/用量缓存缩短为 15 秒，仍按真实采样时间计时并隔离每日开关和北京日期；限流时 5 分钟内的历史文本展示窗口不变。

@@ -2,9 +2,17 @@
 
 面向 **Magpie** 的 AnyRouter（`https://anyrouter.top`）供应商插件。本分支只保留 **PAT 登录**：一个 PAT 入口，可选择填写或导入已有模型 API Key，支持余额、北京时间今日消耗、可选站外用量同步、签到，以及 Claude / GPT / Gemini 模型分派。
 
-**当前主分支为 PAT-only 实现，尚未发布。** OAuth/密码登录的完整实现保留在本地归档分支 `archive/oauth-login`，供未来上游行为变化时参考；本分支不再包含浏览器登录、密码登录或 RT 续期。
+**当前主分支为 PAT-only 实现；0.3.0 为首个 PAT-only 发布版。** OAuth/密码登录的完整实现保留在本地归档分支 `archive/oauth-login`，供未来上游行为变化时参考；本分支不再包含浏览器登录、密码登录或 RT 续期。
 
 ## 安装
+
+### 从 GitHub 安装（发布版）
+
+```sh
+magpie plugin add github:Guardinary/opencode-anyrouter-auth#v0.3.0
+magpie plugin login anyrouter
+magpie quota anyrouter --json
+```
 
 ### 本地源码
 
