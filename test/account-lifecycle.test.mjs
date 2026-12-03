@@ -70,6 +70,31 @@ test("pre-aborted account hooks perform no network calls", async () => {
   assert.equal(h.calls.length, 0);
 });
 
+test("pre-aborted check-in rejects before reading credentials, even when no account is connected", async () => {
+  const h = await harness([]), controller = new AbortController();
+  const reason = new Error("synthetic cancelled before credential read");
+  controller.abort(reason);
+  let reads = 0;
+  await assert.rejects(h.hooks.auth.checkin(async () => { reads++; return null; }, {}, { signal: controller.signal }), error => error === reason);
+  assert.equal(reads, 0);
+  assert.equal(h.calls.length, 0);
+  assert.equal(h.writes.length, 0);
+});
+
+test("check-in rechecks cancellation after reading a missing or inference-only account", async () => {
+  for (const auth of [null, { type: "api", key: "sk-synthetic-cancel-checkin" }]) {
+    const h = await harness([]), controller = new AbortController();
+    const reason = new Error("synthetic cancelled while reading credentials");
+    let reads = 0;
+    await assert.rejects(h.hooks.auth.checkin(async () => {
+      reads++; controller.abort(reason); return auth;
+    }, {}, { signal: controller.signal }), error => error === reason);
+    assert.equal(reads, 1);
+    assert.equal(h.calls.length, 0);
+    assert.equal(h.writes.length, 0);
+  }
+});
+
 test("patching session state preserves the latest host fields and unknown refresh fields", () => {
   const original = { ...saveAccount(account({ futureConsoleSetting: { keep: true } }), {}, time), metadata: { owner: "host", extra: { preserve: true } }, hostExtension: "latest", accountId: "custom-display" };
   const updated = patchAccountAuth(original, { lastCheckinDay: "2026-11-24" }, time);
