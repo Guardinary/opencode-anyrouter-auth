@@ -4,6 +4,8 @@
 
 ## [Unreleased]
 
+- 保留无模型 Key 的 PAT 账号原有宿主标识，重连更新原账号而不生成同 UID 重复账号；签到入口在读取凭据前后检查取消信号。
+- 新鲜余额/用量缓存缩短为 15 秒，仍按真实采样时间计时并隔离每日开关和北京日期；限流时 5 分钟内的历史文本展示窗口不变。
 - 新建 PAT-only 主分支：唯一登录入口为「PAT 连接」，可选填写或导入已有模型 Key；移除密码、LinuxDO、GitHub/OAuth、临时浏览器回调与 RT 续期。OAuth/密码完整实现归档在本地分支 `archive/oauth-login`。
 - PAT 可直接签到：`GET /api/user/checkin` 需要 `wallet:read`，`POST` 需要 `wallet:write`；余额、今日消耗、站外同步和已有 Key 导入同样使用 PAT。旧 OAuth/密码记录本地提示重新连接，不联网、不静默转空账号。
 

@@ -52,27 +52,72 @@ test("last merged cancellation aborts its owned request and cannot seed the cach
   assert.equal((await h.hooks.auth.usage(h.getAuth)).balance, "$2.00"); assert.equal(h.requests.length, 2);
 });
 
-test("fresh cache retains the actual sampling time and expires exactly at 60 seconds", async () => {
+test("fresh cache retains the actual sampling time and expires exactly at 15 seconds", async () => {
   const h = await harness(async (_url, _init, n) => profile(n * 500000));
   assert.equal((await h.hooks.auth.usage(h.getAuth)).balance, "$1.00");
-  h.time(start + 59000);
+  h.time(start + 14999);
   const cached = await h.hooks.auth.usage(h.getAuth);
   assert.equal(h.requests.length, 1); assert.equal(cached.windows.find(w => w.name === "余额").balance, 1);
   assert.match(cached.windows.find(w => w.name === "余额").display, /缓存.*12:00:00/);
-  h.time(start + 60000);
+  h.time(start + 15000);
   assert.equal((await h.hooks.auth.usage(h.getAuth)).balance, "$2.00"); assert.equal(h.requests.length, 2);
+});
+
+test("daily option changes and Beijing midnight invalidate even a fresh 15-second PAT sample", async () => {
+  const h = await harness(async url => new URL(url).pathname === "/api/log/self"
+    ? Response.json({ success: true, data: { items: [], total: 0, page: 1, page_size: 100 } }) : profile());
+  await h.hooks.auth.usage(h.getAuth);
+  h.daily(true);
+  const daily = await h.hooks.auth.usage(h.getAuth);
+  assert.equal(daily.windows.length, 3);
+  assert.equal(h.requests.length, 3);
+  assert.match(daily.windows[2].display, /^\$0\.00/);
+  const midnight = Date.parse("2026-11-26T16:00:00Z");
+  h.time(midnight - 1000);
+  await h.hooks.auth.usage(h.getAuth);
+  assert.equal(h.requests.length, 5);
+  h.time(midnight + 1000);
+  const nextDay = await h.hooks.auth.usage(h.getAuth);
+  assert.match(nextDay.windows[2].display, /2026-11-27/);
+  assert.equal(h.requests.length, 7);
+});
+
+test("the 15-second PAT cache starts at self completion, not request start or log completion", async () => {
+  const h = await harness(async (url, _init, n) => {
+    if (new URL(url).pathname === "/api/log/self") {
+      if (n === 2) h.time(start + 7000);
+      return Response.json({ success: true, data: { items: [], total: 0, page: 1, page_size: 100 } });
+    }
+    if (n === 1) h.time(start + 5000);
+    return profile(n === 1 ? 500000 : 1000000);
+  });
+  h.daily(true);
+  await h.hooks.auth.usage(h.getAuth);
+  h.time(start + 19999);
+  const cached = await h.hooks.auth.usage(h.getAuth);
+  assert.match(cached.balance, /^\$1\.00/);
+  assert.match(cached.windows[1].display, /采样.*12:00:05/);
+  assert.equal(h.requests.length, 2);
+  h.time(start + 20000);
+  const fresh = await h.hooks.auth.usage(h.getAuth);
+  assert.equal(fresh.balance, "$2.00");
+  assert.equal(h.requests.length, 4);
 });
 
 test("expired cached balance during shared cooldown is historical text, never a routing wallet", async () => {
   const h = await harness(async (_url, _init, n) => n === 1 ? profile() : Response.json({ success: false }, { status: 429, headers: { "retry-after": "120" } }));
-  await h.hooks.auth.usage(h.getAuth); h.time(start + 61000);
+  await h.hooks.auth.usage(h.getAuth); h.time(start + 15001);
   const failed = await h.hooks.auth.usage(h.getAuth);
   assert.equal(failed.balance, undefined); assert.match(failed.error, /限流/);
   assert.match(failed.windows.find(w => w.name === "余额").display, /历史.*12:00:00/);
   assert.ok(failed.windows.every(w => w.balance === undefined && w.aside === true));
-  h.time(start + 70000);
+  h.time(start + 20000);
   const repeated = await h.hooks.auth.usage(h.getAuth);
   assert.equal(h.requests.length, 2); assert.equal(repeated.balance, undefined);
+  h.time(start + 300000);
+  const expiredHistory = await h.hooks.auth.usage(h.getAuth);
+  assert.equal(expiredHistory.balance, undefined);
+  assert.deepEqual(expiredHistory.windows, [], "history is unavailable at the unchanged five-minute boundary");
 });
 
 test("a changed login during reading never populates the cache", async () => {

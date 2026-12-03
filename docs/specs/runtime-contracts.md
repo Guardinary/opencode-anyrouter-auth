@@ -48,6 +48,7 @@ Only installed runtimes are used. Windows child-process variables use native abs
 - Old OAuth/password records, `session`/`legacy-session`, flat metadata and opaque system tokens are rejected locally with a reconnection message; they never become empty accounts or trigger a network request.
 - New login gets a new `loginGeneration`. Persist may patch only `lastCheckinDay`, `lastCheckin`, `username` and `email`. No Cookie jar, password, OAuth RT or login refresh state is persisted.
 - `credentialSnapshot` protects queued work; host-only outer fields are preserved from the latest raw auth.
+- Keyless PAT login retains the existing `AnyRouter <UID>（PAT 只读）` host account identity across reconnects. This stable identifier is not a capability restriction.
 
 ### Login
 
@@ -63,6 +64,8 @@ Only installed runtimes are used. Windows child-process variables use native abs
 - Check-in uses `GET /api/user/checkin` then at most one `POST /api/user/checkin`; it requires `wallet:read` and `wallet:write`. Missing scope, disabled check-in, ambiguous status, wrong UID or already-checked state never cause a partial POST.
 - All POSTs are single-shot. Only a known read-only `arg1` challenge may retry once; no remote JavaScript is executed.
 - Site 429 / explicit rate-limit responses share a bounded cooldown across console accounts and anonymous pricing; inference is not blocked.
+- Check-in checks cancellation before reading credentials and again before parsing the returned record or reporting an unsupported account. Cancellation at either preflight check retains the caller's abort reason and performs no site request or save.
+- Usage samples are fresh for less than 15 seconds from self completion; at 15 seconds they require a new read. Credentials, daily option and Beijing date remain part of cache isolation. During cooldown, samples younger than five minutes may appear only as labeled historical text, without top-level or numeric routing balance.
 
 ### Model transport
 
