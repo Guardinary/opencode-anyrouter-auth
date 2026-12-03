@@ -62,14 +62,24 @@ test("installed host RPC: PAT login, Bearer quota/check-in, key import guard and
     if (result.prompt.key === "modelKey") filled.modelKey = "";
   }
   assert.deepEqual(prompts, ["accessToken", "importModelKey", "modelKey"]);
+  // Reconnect an existing published keyless PAT account; its host key must
+  // survive rather than creating a same-UID duplicate with a new display name.
+  const previous = saveAccount({ mode: "access-token", siteURL: "https://anyrouter.top", userId: "123", key: "",
+    browserAccessToken: pat, loginGeneration: "synthetic-before-reconnect" });
+  previous.accountId = "AnyRouter 123（PAT 只读）";
+  await rpc("import", { provider: "anyrouter", key: "anyrouter", auth: previous });
   const start = await rpc("authorize", { provider: "anyrouter", method: 0, inputs: filled, proxy: "direct" });
   assert.equal(start.result.ok, true);
   assert.equal(start.result.method, "auto");
   const done = await rpc("callback", { session: start.result.session });
   assert.equal(done.result.ok, true, done.result.error);
   const accountName = done.result.account;
-  const record = (await storedAuth(fixture))[accountName];
+  const savedAccounts = await storedAuth(fixture);
+  assert.equal(accountName, "anyrouter", "reconnection retains the host account used by routing and proxy settings");
+  assert.equal(Object.values(savedAccounts).filter(auth => auth.uid === "anyrouter:123").length, 1);
+  const record = savedAccounts[accountName];
   assert.equal(record.uid, "anyrouter:123");
+  assert.notEqual(readAccount(record).loginGeneration, readAccount(previous).loginGeneration);
   const state = JSON.parse(record.refresh);
   assert.equal(state.mode, "access-token");
   assert.equal(state.browserAccessToken, pat);

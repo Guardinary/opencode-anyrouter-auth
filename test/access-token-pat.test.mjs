@@ -37,6 +37,7 @@ test("a modern PAT needs no UID or model key and reads daily spend by default", 
   assert.equal(result.type, "success", result.error);
   assert.deepEqual(f.requests, ["/api/user/self"]);
   assert.equal(result.uid, "anyrouter:41");
+  assert.equal(result.accountId, "AnyRouter 41（PAT 只读）", "retain the existing keyless PAT identity across reconnects");
   assert.equal(result.access, "anyrouter");
   const getAuth = async () => ({ ...result, type: "oauth" });
   const saved = readAccount(await getAuth(), {}, now);
