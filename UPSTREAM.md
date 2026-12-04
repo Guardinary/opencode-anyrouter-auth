@@ -14,7 +14,7 @@
 
 | 来源 | 用途与边界 |
 | --- | --- |
-| [magpie-anyrouter-balance](<https://github.com/Bitwise-One/magpie-anyrouter-balance>)，本地 HEAD `063ef1b` | AnyRouter 的 Cookie／已知挑战数学算法、余额／日志／签到行为参考。没有将无许可声明的仓库整体当作 MIT 源码复制。 |
+| [magpie-anyrouter-balance](<https://github.com/Bitwise-One/magpie-anyrouter-balance>)，本地参考 HEAD `7f5ae66` | 已知挑战数学算法、PAT／余额／日志／签到行为参考。`message_key` 错误识别和 `cdn_sec_tc` 单操作 Cookie 支持按行为独立实现；该包声明 `UNLICENSED`，未将其源码复制进本 MIT 包。 |
 | [AgentRouter](<https://github.com/ZhaoJun233/agentrouter-magpie-plugin>) | Magpie hooks、保护实现和登录／奖励差异的参考。两个魔改站点不是机械域名替换关系。 |
 | [roiding 0.1.1 的签到](<https://github.com/roiding/opencode-anyrouter-auth/blob/4f76e7d03820d93bd484488bbd54ece2ad8fafe3/lib/site-client.mjs#L533-L568>) | 旧版独立 `sign_in` 的 Cookie 流程；不执行上游的远端挑战脚本。 |
 | [New API rc.52 签到路由](<https://github.com/QuantumNous/new-api/blob/v1.0.0-rc.52/router/api-router.go#L144-L146>)、[响应契约](<https://github.com/QuantumNous/new-api/blob/v1.0.0-rc.52/controller/checkin.go>) | 新版控制台独立 `GET/POST /checkin`、签到状态和原始额度奖励；不把这套接口当作旧版 `/sign_in` 或登录结果。 |
@@ -30,7 +30,7 @@
 | 边界 | 当前行为 |
 | --- | --- |
 | WAF | 不执行 HTML／JS；只计算唯一已知 40-hex arg1；GET 最多一次重试，所有 POST不重放 |
-| Cookie | tough-cookie 域／路径／前缀／删除／绝对期限；versioned jar，损坏新状态不回退旧 Cookie |
+| Cookie | tough-cookie 域／路径／前缀／删除／绝对期限；PAT 仅接收三种已知 edge Cookie，单操作内存状态，不持久化或跨操作共享 |
 | 账号 | 保留 schema 2；新登录 generation、UID 队列和凭据快照；最新宿主字段补丁，不冒充跨进程 CAS |
 | Key | 模型 Key／系统令牌分离；明确已有 Key ID，只读目标；歧义可保留为余额专用账号 |
 | 模型 | config/runtime 显式转换；成功账号列表权威，空列表也是权威；无 Key 零模型；保守自身兜底 |

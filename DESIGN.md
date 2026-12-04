@@ -46,7 +46,7 @@ KISS/YAGNI：只有一个登录入口，不保留 OAuth 工厂、事件总线或
 
 登录不等于签到。`auth.checkin` 对 PAT 先校验 `/api/user/self` 的 UID，再读取 `/api/user/checkin`；只有站点确认已开启且尚未签到时提交一次同路径 POST。PAT 需要 `wallet:read`/`wallet:write`；缺任一 scope 明确失败，不提交部分签到。已有今日成功记录不重复提交。
 
-所有 POST 单次发送，不重放；只读 GET 仅对已知 `arg1` 挑战最多重试一次。未知挑战和 CAPTCHA 交还用户，不执行远端 JavaScript。站点 429/明确限流对所有控制台账号和匿名价格共享冷却；不阻断模型推理。
+所有 POST 单次发送，不重放；只读 GET 仅对已知 `arg1` 挑战最多重试一次。未知挑战和 CAPTCHA 交还用户，不执行远端 JavaScript。站点 429/明确限流对所有控制台账号和匿名价格共享冷却；不阻断模型推理。错误分类合并已知文本字段 `message_key` 与 `message`，忽略非文本值，不让通用消息掩盖验证码或权限错误。PAT 操作内接收三种已知 edge Cookie，作用域与固定期限仍由唯一 Cookie 模块校验；操作结束丢弃，不持久化或跨账号共享。
 
 ## 5. 模型请求
 

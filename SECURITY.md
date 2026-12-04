@@ -18,7 +18,7 @@
 - PAT 必须匹配 `^nap_[A-Za-z0-9]{43}$`。
 - 站点请求只接受 Authorization Bearer PAT；没有 Cookie、密码、旧系统令牌或 OAuth 回退。
 - 只读 GET 遇到唯一、已知的 40-hex `arg1` 挑战最多重试一次；未知挑战、CAPTCHA 和 WAF 页面交还用户，不执行 HTML 中的 JavaScript。
-- 每个站点操作使用独立内存 Cookie jar；服务端下发的 edge cookie 只在同一操作内使用，操作结束丢弃。
+- 每个站点操作使用独立内存 Cookie jar；PAT 请求只接收 `acw_tc`、`acw_sc__v2`、`cdn_sec_tc` 三种 edge Cookie，域名、路径、大小和固定期限校验不变。Cookie 只在同一操作内使用，操作结束丢弃；不保存登录或刷新 Cookie，也不发送到模型接口。
 - 所有 POST 单次发送，不重放；签到 POST 仅在状态明确为“已开启且今日未签到”后发送一次。
 - 站点限流在所有控制台账号和匿名价格请求间共享冷却，不用于阻断模型推理。
 

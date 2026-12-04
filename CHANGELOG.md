@@ -2,6 +2,11 @@
 
 本文件记录 `opencode-anyrouter-auth` 的版本变更。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [SemVer](https://semver.org/lang/zh-CN/)。
 
+## [Unreleased]
+
+- 站点错误分类独立支持 `message_key` 与文本消息字段，识别验证码、签到关闭和业务限流；保留凭据错误优先级，不执行或展示未经脱敏的错误内容。
+- PAT 请求的单操作内存 Cookie 白名单加入 `cdn_sec_tc`；保留域名/路径/固定期限/大小限制，不落盘、不跨操作共享、不进入模型请求。既有本地挑战算法和单次 GET 重试、POST 不重放规则不变。
+
 ## [0.3.0] — 2026-12-03（PAT-only 主分支）
 
 - 保留无模型 Key 的 PAT 账号原有宿主标识，重连更新原账号而不生成同 UID 重复账号；签到入口在读取凭据前后检查取消信号。

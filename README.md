@@ -57,7 +57,7 @@ magpie quota anyrouter --json
 - 今日消耗默认开启，使用有界 `GET /api/log/self` 消费日志汇总；关闭 `site-pat-today-spend` 后只显示余额和累计消耗。
 - 站外用量同步默认关闭。仅支持无模型 Key 的 PAT 账号；启用前会提示来源字段不可靠、可能重复计账的风险。
 - 签到由 Magpie 调度，不因登录、查余额或同步自动发生。先读 `GET /api/user/checkin`，只有站点明确开放且今日未签到时才提交一次 `POST /api/user/checkin`；缺少 `wallet:read` 或 `wallet:write` 会明确报错，不提交部分签到。
-- 限流时所有站点请求共享冷却；模型推理不受影响。
+- 限流时所有站点请求共享冷却；模型推理不受影响。验证码和限流错误同时识别 `message_key` 与 `message`；已知 edge Cookie 仅在单次站点操作内使用，不落盘、不进入模型请求。
 
 ## 模型与协议
 
