@@ -2,7 +2,7 @@
 
 本文件记录 `opencode-anyrouter-auth` 的版本变更。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [SemVer](https://semver.org/lang/zh-CN/)。
 
-## [Unreleased]
+## [0.3.1] — 2026-12-05（站点兼容与错误识别）
 
 - 有界响应诊断支持单元素数组中的明确错误封套，覆盖 JSON、SSE 及错误标注为 SSE 的完整 JSON；保留业务错误、正常/多元素/嵌套数组和部分输出原始字节，沿用既有读取上限、取消和等待头。不增加实际模型校验、面板或自动重试。
 - 站点错误分类独立支持 `message_key` 与文本消息字段，识别验证码、签到关闭和业务限流；保留凭据错误优先级，不执行或展示未经脱敏的错误内容。

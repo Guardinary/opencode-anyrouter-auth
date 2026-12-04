@@ -1,6 +1,6 @@
 {
   "name": "opencode-anyrouter-auth",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "AnyRouter PAT-only provider plugin for Magpie: PAT and optional model-key access, balance and usage sync, check-in, and Claude/GPT/Gemini routing.",
   "type": "module",
   "main": "./index.mjs",
