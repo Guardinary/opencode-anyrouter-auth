@@ -74,6 +74,7 @@ Only installed runtimes are used. Windows child-process variables use native abs
 - Model requests use only the model API key; PAT/Cookie/`New-Api-User` never enter model traffic.
 - Loader blocks site-only accounts with `anyrouter_missing_api_key`; changed credentials return 409; exactly one upstream fetch per request and no internal retry.
 - Responses, Messages and Gemini routes use their declared SDK/base and official model paths; unknown paths/origins and URL credentials are rejected before fetch.
+- Bounded diagnostics may unwrap one outer array containing one explicit `error` object, including JSON delivered under SSE headers. Normal, nested and multi-element arrays, semantic output and business failures retain their original bytes. Existing 64 KiB/2-second JSON and 64 KiB/15-second SSE inspection limits, cancellation, pending-read replay and upstream wait precedence remain unchanged. No model identity inspection, complete-success buffering or automatic retry is added.
 
 ### Package and host
 
