@@ -15,6 +15,7 @@ for (const [name, limited] of [
   ["HTTP429 solvable HTML", () => new Response("<script>var arg1='0123456789abcdef0123456789abcdef01234567';</script>", { status: 429, headers: { "content-type": "text/html", "retry-after": "120" } })],
   ["Tengine HTTP403", () => new Response("blocked", { status: 403, headers: { "x-tengine-error": "http_ratelimit", "retry-after": "120" } })],
   ["HTTP200 business limit", () => Response.json({ success: false, message: "请求次数过多" }, { headers: { "retry-after": "120" } })],
+  ["HTTP200 message-key limit", () => Response.json({ success: false, message_key: "Too many requests", message: "Request failed" }, { headers: { "retry-after": "120" } })],
 ]) test(`${name} pauses all console accounts and anonymous pricing without replay`, async () => {
   let time = start, requests = 0;
   const site = createSiteClient({ now: () => time, fetchImpl: async () => { requests++; return requests === 1 ? limited() : profile(); } });
@@ -92,6 +93,15 @@ test("credential failures win over incidental business rate-limit wording", asyn
   const site = createSiteClient({ now: () => start, fetchImpl: async () => ++requests === 1 ? Response.json({ success: false, message: "未登录，请求次数过多" }) : profile() });
   await assert.rejects(site.self(account()), { kind: "reauthorize" });
   assert.equal((await site.self(account())).quota, 500000); assert.equal(requests, 2);
+});
+
+test("a credential display message is not hidden by a message-key business limit", async () => {
+  let requests = 0;
+  const site = createSiteClient({ now: () => start, fetchImpl: async () => ++requests === 1
+    ? Response.json({ success: false, message_key: "Too many requests", message: "Unauthorized" }) : profile() });
+  await assert.rejects(site.self(account()), { kind: "reauthorize" });
+  assert.equal((await site.self(account())).quota, 500000);
+  assert.equal(requests, 2);
 });
 
 test("a known header limit stops without waiting for a hanging response body", async () => {

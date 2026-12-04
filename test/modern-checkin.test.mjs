@@ -66,6 +66,10 @@ for (const [name, replies, outcome, count] of [
   ["disabled route", [profile(), Response.json({ success: false, message: "Check-in feature is not enabled" })], "inactive", 2],
   ["ambiguous status", [profile(), reply({ enabled: true })], "failed", 2],
   ["Turnstile", [profile(), status(), Response.json({ success: false, message: "Turnstile token is required" })], "captcha", 3],
+  ["message-key CAPTCHA preflight", [profile(), Response.json({ success: false, message_key: "Turnstile verification failed" })], "captcha", 2],
+  ["message-key CAPTCHA POST", [profile(), status(), Response.json({ success: false, message_key: "Turnstile verification failed", message: "Request failed" })], "captcha", 3],
+  ["message-key disabled route", [profile(), Response.json({ success: false, message_key: "Check-in feature is not enabled" })], "inactive", 2],
+  ["invalid message-key type", [profile(), status(), Response.json({ success: false, message_key: { message: "already checked" } })], "failed", 3],
   ["rate limit", [profile(), status(), new Response(null, { status: 429 })], "failed", 3],
   ["malformed reward", [profile(), status(), awarded("250000")], "failed", 3],
 ]) test(`modern check-in ${name} stops without recording success or switching credentials`, async () => {

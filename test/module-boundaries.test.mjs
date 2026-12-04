@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createLoginMethods } from "../lib/login-methods.mjs";
 import { createModelClient } from "../lib/model-client.mjs";
-import { SiteError, readBoundedText } from "../lib/site-response.mjs";
+import { SiteError, readBoundedText, siteMessage } from "../lib/site-response.mjs";
 import { SiteError as PublicSiteError } from "../lib/site-client.mjs";
 import { gzipSync } from "node:zlib";
 
@@ -51,6 +51,13 @@ test("extracted model client keeps reading live configuration and switches", asy
   config = {}; compatible = true;
   assert.equal((await request()).status, 200);
   assert.equal(requests[1].headers.get("originator"), "codex_exec");
+});
+
+test("site message extraction preserves textual keys and display messages without coercing data", () => {
+  assert.equal(siteMessage({ message_key: "Turnstile verification failed", message: "Request failed" }), "Turnstile verification failed\nRequest failed");
+  assert.equal(siteMessage({ message_key: { text: "already checked" }, message: "", error: { message: "Permission denied" }, msg: 42 }), "Permission denied");
+  assert.equal(siteMessage({ message_key: "", message: "" }), "");
+  assert.equal(siteMessage([]), "");
 });
 
 test("site response utilities retain public error identity and bounded gzip decoding", async () => {
