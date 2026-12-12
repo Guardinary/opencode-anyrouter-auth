@@ -9,7 +9,7 @@
 ### 从 GitHub 安装（发布版）
 
 ```sh
-magpie plugin add github:Guardinary/opencode-anyrouter-auth#v0.3.1
+magpie plugin add github:Guardinary/opencode-anyrouter-auth#v0.3.2
 magpie plugin login anyrouter
 magpie quota anyrouter --json
 ```

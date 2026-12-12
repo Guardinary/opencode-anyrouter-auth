@@ -2,7 +2,7 @@
 
 本文件记录 `opencode-anyrouter-auth` 的版本变更。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [SemVer](https://semver.org/lang/zh-CN/)。
 
-## [Unreleased]
+## [0.3.2] — 2026-12-12（AgentRouter 兼容吸收）
 
 - 明确的 `401 unauthorized client detected` 变为保留登录的客户端配置错误；真实鉴权错误、业务原因和不透明响应原样保留。已确认瞬态错误中的 body-cap 误导词组移至脱敏、有界、URL 编码的诊断头，避免宿主误判 413。
 - 原生 Gemini 添加 Antigravity CLI 请求头，`cc-format` 排除；已知工具/结构化输出 Schema 数值字符串按安全范围归一化，保留正文、签名、数据关键字以及 4 MiB/2 秒边界。
