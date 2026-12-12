@@ -59,8 +59,17 @@ for (const state of [{ previous_response_id: "resp_remote" }, { conversation: "c
     assert.equal(seen.init.body, body);
   });
 }
-for (const path of ["/v1/chat/completions", "/v1/responses/compact"]) test("other endpoints stay byte-identical: " + path, async t => {
+for (const path of ["/v1/chat/completions", "/v1/responses/input_tokens"]) test("other endpoints stay byte-identical: " + path, async t => {
   const body = JSON.stringify(history()); const seen = await capture(t, "https://anyrouter.top" + path, { method: "POST", body }); assert.equal(seen.init.body, body);
+});
+test("compact replays complete history while preserving explicit store and opaque items", async t => {
+  const source = history(), body = JSON.stringify(source);
+  const seen = await capture(t, "https://anyrouter.top/v1/responses/compact", { method: "POST", body });
+  const next = JSON.parse(seen.init.body);
+  assert.equal(next.store, source.store);
+  assert.equal(next.stream, source.stream);
+  assert.equal(next.input.find(item => item.role === "assistant").id, undefined);
+  assert.deepEqual(next.input.find(item => item.type === "reasoning"), source.input.find(item => item.type === "reasoning"));
 });
 test("unknown and non-self-contained items retain every field", async t => {
   const before = { store: false, input: [ { type: "reasoning", id: "rs_reference", summary: [] }, { type: "future_item", id: "future_1", payload: "opaque" }, { type: "function_call", id: "fc_reference" }, { type: "compaction", id: "cmp_1", encrypted_content: "opaque" } ] };

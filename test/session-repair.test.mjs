@@ -369,7 +369,17 @@ test("resource rejection after cleanup still produces just one upstream request"
   assert.equal((await response.json()).error.type, "anyrouter_resource_mismatch");
 });
 
-for (const path of ["/v1/responses/compact", "/v1/chat/completions", "/v1/models"]) {
+test("compact cleanup preserves its protocol and does not inject store", async () => {
+  const init = { method: "POST", body: JSON.stringify(history()) };
+  const prepared = await prepareRequest("https://anyrouter.top/v1/responses/compact", init, repairOptions);
+  assert.notEqual(prepared, init);
+  const body = JSON.parse(prepared.body);
+  assert.equal(body.previous_response_id, undefined);
+  assert.equal(body.store, history().store);
+  assert.ok(body.input.length > 0);
+});
+
+for (const path of ["/v1/responses/input_tokens", "/v1/chat/completions", "/v1/models"]) {
   test("cleanup does not change other endpoints: " + path, async () => {
     const init = { method: "POST", body: JSON.stringify(history()) };
     assert.equal(await prepareRequest("https://anyrouter.top" + path, init, repairOptions), init);
