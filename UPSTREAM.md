@@ -5,7 +5,7 @@
 ## 代码与版权
 
 - 历史代码基线为 [roiding/opencode-anyrouter-auth](<https://github.com/roiding/opencode-anyrouter-auth>) 的 0.1.0 研究样本。本包保留其 MIT 版权通知 `Copyright (c) 2026 alexcarterio and contributors`。
-- [AgentRouter 参考](<https://github.com/ZhaoJun233/agentrouter-magpie-plugin>)是 MIT 许可；历史保护模块基线为 `6713ffa`（0.1.10），本轮参考为 `a61d075`（0.1.13）。保护模块包含直接复用或改编，**不能声称所有参考都没有源码进入本包**。
+- [AgentRouter 参考](<https://github.com/ZhaoJun233/agentrouter-magpie-plugin>)是 MIT 许可；历史保护模块基线为 `6713ffa`（0.1.10），本轮参考为 `0c25582`（0.1.19 及后续文档）。保护模块包含直接复用或改编，**不能声称所有参考都没有源码进入本包**。
 - 当前[有界读取模块](<lib/body-inspection.mjs>)与[参考仓库中的同名模块](<https://github.com/ZhaoJun233/agentrouter-magpie-plugin>) SHA-256 完全一致：`dcee95c6c9e5b08c72284bad55e1c023dbf077ca8f17f34ed40859c9d6073b3e`。文字保护、便携历史、诊断和修复也参考／改编 MIT 实现；站点契约与后续加固按 AnyRouter 的实际行为重写。
 - [许可证](<LICENSE>)保留原 MIT 通知，并增加 `Portions Copyright (c) 2026 ZhaoJun233`；再分发须保留这些通知与许可文本。
 - 站点公开图标／商标的权利归各自权利人，不因代码的 MIT 许可而转让。
@@ -15,7 +15,7 @@
 | 来源 | 用途与边界 |
 | --- | --- |
 | [magpie-anyrouter-balance](<https://github.com/Bitwise-One/magpie-anyrouter-balance>)，本地参考 HEAD `7f5ae66` | 已知挑战数学算法、PAT／余额／日志／签到行为参考。`message_key` 错误识别和 `cdn_sec_tc` 单操作 Cookie 支持按行为独立实现；该包声明 `UNLICENSED`，未将其源码复制进本 MIT 包。 |
-| [AgentRouter](<https://github.com/ZhaoJun233/agentrouter-magpie-plugin>) | Magpie hooks、保护实现和登录／奖励差异的参考。吸收 0.1.11 起的单元素数组错误封套兼容，接入现有有界诊断；不引入 0.1.13 的实际模型校验、完整成功响应缓冲、错配重试或面板。 |
+| [AgentRouter](<https://github.com/ZhaoJun233/agentrouter-magpie-plugin>) | Magpie hooks、保护实现和登录／奖励差异的参考。吸收单元素数组错误、401 客户端拒接保留、瞬态错误 body-cap 隔离、完整自定义工具/compact 兼容、Gemini Schema 数值修复与 Antigravity 请求头；WAF 退避改为凭据/接口隔离。保持 4 MiB 检查和 15 秒新鲜缓存，不引入实际模型校验、完整成功响应缓冲、错配重试或面板。 |
 | [roiding 0.1.1 的签到](<https://github.com/roiding/opencode-anyrouter-auth/blob/4f76e7d03820d93bd484488bbd54ece2ad8fafe3/lib/site-client.mjs#L533-L568>) | 旧版独立 `sign_in` 的 Cookie 流程；不执行上游的远端挑战脚本。 |
 | [New API rc.52 签到路由](<https://github.com/QuantumNous/new-api/blob/v1.0.0-rc.52/router/api-router.go#L144-L146>)、[响应契约](<https://github.com/QuantumNous/new-api/blob/v1.0.0-rc.52/controller/checkin.go>) | 新版控制台独立 `GET/POST /checkin`、签到状态和原始额度奖励；不把这套接口当作旧版 `/sign_in` 或登录结果。 |
 | [pi-anyrouter](<https://github.com/xifan2333/pi-anyrouter>)、[pi-cc-shim](<https://github.com/wylu1037/pi-cc-shim>) | 客户端形态、Claude／Codex 请求指纹的历史参考，不保证站点永远接受这些字段。 |

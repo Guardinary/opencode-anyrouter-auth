@@ -131,7 +131,9 @@ export async function openOfflineFixture(bun) {
         return send({ data: state.listMode === "empty" ? [] : state.rows });
       }
       if (url.pathname === "/v1/dashboard/billing/usage") return send({ total_usage: 1234 });
-      if (url.pathname === "/v1/responses") {
+      if (url.pathname === "/v1/responses" || url.pathname === "/v1/responses/compact") {
+        if (state.responseFailure === "client") return send({ error: { message: "unauthorized client detected" } }, 401);
+        if (state.responseFailure === "body-cap") return send({ error: { status: 503, message: "Synthetic server busy; request body is too large" } });
         const response = { status: "completed", output: [{ type: "message", content: [{ type: "output_text", text: "safe-result" }] }], ...(state.responseUsage ? { usage: state.responseUsage } : {}) };
         if (JSON.parse(requests.at(-1).body || "{}").stream === false) return send(response);
         res.writeHead(200, { "content-type": "text/event-stream" });

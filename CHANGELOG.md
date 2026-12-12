@@ -2,6 +2,13 @@
 
 本文件记录 `opencode-anyrouter-auth` 的版本变更。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [SemVer](https://semver.org/lang/zh-CN/)。
 
+## [Unreleased]
+
+- 明确的 `401 unauthorized client detected` 变为保留登录的客户端配置错误；真实鉴权错误、业务原因和不透明响应原样保留。已确认瞬态错误中的 body-cap 误导词组移至脱敏、有界、URL 编码的诊断头，避免宿主误判 413。
+- 原生 Gemini 添加 Antigravity CLI 请求头，`cc-format` 排除；已知工具/结构化输出 Schema 数值字符串按安全范围归一化，保留正文、签名、数据关键字以及 4 MiB/2 秒边界。
+- Responses 支持完整自定义工具历史、additional_tools 和 compact 兼容；纯 `{id}` 引用阻止内联，非 strict 工具仅清理闭合属性表中的无效 required。未注册的 input_tokens 仍不开放。
+- 验证码/WAF 退避按凭据与接口隔离 10 分钟，重复查询不延长期限；保留 15 秒新鲜余额及 5 分钟标记历史，不阻断模型推理。不增加面板、模型校验或自动重试。
+
 ## [0.3.1] — 2026-12-05（站点兼容与错误识别）
 
 - 有界响应诊断支持单元素数组中的明确错误封套，覆盖 JSON、SSE 及错误标注为 SSE 的完整 JSON；保留业务错误、正常/多元素/嵌套数组和部分输出原始字节，沿用既有读取上限、取消和等待头。不增加实际模型校验、面板或自动重试。

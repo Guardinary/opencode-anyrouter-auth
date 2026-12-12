@@ -241,6 +241,34 @@ test("installed host RPC: authoritative account models, config/runtime SDKs, fal
     assert.equal(Boolean(JSON.parse(sent.body).client_metadata), codex);
     assert.equal(Boolean(sent.headers.originator), codex);
   }
+  for (const mode of ["client", "body-cap"]) {
+    fixture.state.responseFailure = mode;
+    const before = fixture.requests.length;
+    const response = await modelFetch(host, "gpt-future", "@ai-sdk/openai", "https://anyrouter.top/v1/responses", { model: "gpt-future", input: "synthetic" });
+    assert.equal(head(response).status, mode === "client" ? 400 : 503);
+    assert.equal(fixture.requests.length - before, 1);
+    if (mode === "client") {
+      assert.equal(head(response).headers["x-magpie-sign-in"], "kept");
+      assert.equal(JSON.parse(responseBody(response.events)).error.code, "unauthorized_client");
+    } else {
+      assert.doesNotMatch(responseBody(response.events), /request body is too large/);
+      assert.match(decodeURIComponent(head(response).headers["x-anyrouter-upstream-error"]), /request body is too large/);
+    }
+  }
+  fixture.state.responseFailure = undefined;
+  const compact = await modelFetch(host, "gpt-future", "@ai-sdk/openai", "https://anyrouter.top/v1/responses/compact", {
+    model: "gpt-future", input: [{ type: "message", id: "synthetic-old-item", role: "user", content: "hello" }],
+  });
+  assert.equal(head(compact).status, 200);
+  const compactSent = fixture.requests.at(-1);
+  assert.equal(compactSent.path, "/v1/responses/compact");
+  assert.equal(JSON.parse(compactSent.body).input[0].id, undefined);
+  assert.equal(Object.hasOwn(JSON.parse(compactSent.body), "store"), false);
+  const schemaRequest = { contents: [{ role: "user", parts: [{ text: "synthetic", thoughtSignature: "retain-synthetic-signature" }] }],
+    tools: [{ functionDeclarations: [{ name: "synthetic", parameters: { type: "array", maxItems: "3" } }] }] };
+  await modelFetch(host, "gemini-4-neon", "@ai-sdk/google", "https://anyrouter.top/v1beta/models/gemini-4-neon:generateContent", schemaRequest);
+  assert.equal(JSON.parse(fixture.requests.at(-1).body).tools[0].functionDeclarations[0].parameters.maxItems, 3);
+  assert.deepEqual(JSON.parse(fixture.requests.at(-1).body).contents, schemaRequest.contents);
   for (const action of ["generateContent", "streamGenerateContent", "countTokens"]) {
     const body = { contents: [{ role: "user", parts: [{ text: "synthetic", thoughtSignature: "retain-synthetic-signature" }] }], generationConfig: { maxOutputTokens: 16 } };
     const before = fixture.requests.length;
@@ -252,6 +280,9 @@ test("installed host RPC: authoritative account models, config/runtime SDKs, fal
     const sent = fixture.requests.at(-1);
     assert.equal(sent.path, `/v1beta/models/gemini-4-neon:${action}`);
     assert.equal(sent.headers["x-goog-api-key"], apiKey);
+    assert.match(sent.headers["user-agent"], /^antigravity\/cli\//);
+    assert.equal(sent.headers["x-goog-api-client"], "gl-go/1.28.0");
+    assert.equal(sent.headers.originator, undefined);
     assert.equal(sent.headers.authorization, undefined);
     assert.equal(sent.headers.cookie, undefined);
     assert.deepEqual(JSON.parse(sent.body), body);
@@ -311,7 +342,7 @@ test("isolated real Magpie CLI: verified Bun fence, plugin add/list, PAT account
   const cli = async (argv, input = "") => {
     const fence = path.join(fixture.home, `offline-fence-${++sequence}.json`);
     const result = await runProgram(executable, argv, { cwd: fixture.home, env: { ...fixture.env, MAGPIE_TEST_FENCE_FILE: fence }, input });
-    assert.equal(result.code, 0, "The isolated Magpie command must exit successfully.");
+    assert.equal(result.code, 0, `The isolated Magpie command must exit successfully: ${argv.join(" ")} ${result.stderr.slice(0, 1200)}`);
     const marker = JSON.parse(await readFile(fence, "utf8"));
     assert.equal(marker.origin, fixture.origin, "The actual CLI-spawned host must load the offline fence.");
     return result;
@@ -322,19 +353,42 @@ test("isolated real Magpie CLI: verified Bun fence, plugin add/list, PAT account
     assert.equal(JSON.parse(probe.stdout).origin, fixture.origin, "Verify the Bun preload before invoking any credential-bearing CLI operation.");
     const added = await cli(["plugin", "add", root.replace(/[\\/]+$/, "")]);
     assert.match(added.stdout, /added /);
-    const listed = JSON.parse((await cli(["plugin", "list", "--json"])).stdout);
+    // New Magpie may serve plugin metadata from the credential-free cache
+    // populated by the fenced add command without spawning another Bun host.
+    const beforeList = fixture.requests.length;
+    const listing = await runProgram(executable, ["plugin", "list", "--json"], { cwd: fixture.home, env: fixture.env });
+    assert.equal(listing.code, 0);
+    assert.equal(fixture.requests.length, beforeList, "cached listing must not perform plugin HTTP");
+    const listed = JSON.parse(listing.stdout);
     assert.equal(listed.loaded.length, 1);
     assert.equal(listed.loaded[0].error, undefined);
+    assert.deepEqual(listed.loaded[0].provides, ["anyrouter"]);
+    assert.ok(listed.loaded[0].files.some(file => /[\\/]lib[\\/]provider\.mjs$/.test(file)));
     const provider = listed.providers.find(row => row.id === "anyrouter");
-    assert.equal(provider.methods.length, 1);
-    assert.deepEqual(provider.models.map(row => row.id), DECLARED_MODEL_IDS);
-    assert.equal(provider.models.find(row => row.id === "gpt-6.1-sol").npm, "@ai-sdk/openai");
-    assert.equal(provider.models.find(row => row.id === "gpt-6.1-sol").image, true);
+    if (provider) {
+      assert.equal(provider.methods.length, 1);
+      assert.deepEqual(provider.models.map(row => row.id), DECLARED_MODEL_IDS);
+      assert.equal(provider.models.find(row => row.id === "gpt-6.1-sol").npm, "@ai-sdk/openai");
+      assert.equal(provider.models.find(row => row.id === "gpt-6.1-sol").image, true);
+    } else {
+      assert.deepEqual(listed.providers, [], "cached metadata does not evaluate providers; direct RPC above verifies their declarations");
+    }
     const pat = `nap_${"SyntheticCliPAT".padEnd(43, "x")}`;
+    const probeFence = path.join(fixture.home, `offline-fence-${++sequence}.json`);
+    const invalidLogin = await runProgram(executable, ["plugin", "login", "anyrouter", "1", "--no-open"], {
+      cwd: fixture.home, env: { ...fixture.env, MAGPIE_TEST_FENCE_FILE: probeFence }, input: "invalid-synthetic-pat\n", timeoutMs: 5000,
+    });
+    assert.equal(invalidLogin.code, 1);
+    assert.match(invalidLogin.stdout, /nap_ PAT/);
+    assert.equal(JSON.parse(await readFile(probeFence, "utf8")).origin, fixture.origin);
+    assert.equal(fixture.requests.length, beforeList, "invalid login verifies the actual host fence before any credential-bearing request");
     fixture.state.browserBearer = pat;
     const fakeKey = "sk-sandbox-host-integration-key";
-    await writeFile(fixture.authPath, JSON.stringify({ anyrouter: saveAccount({ mode: "access-token", site: "top", siteURL: "https://anyrouter.top", apiBase: "https://anyrouter.top/v1",
-      userId: "123", username: "alice", email: "alice@example.test", key: fakeKey, browserAccessToken: pat, loginGeneration: "synthetic-cli-pat" }) }));
+    const signed = await cli(["plugin", "login", "anyrouter", "1", "--no-open"], `${pat}\n1\n${fakeKey}\n`);
+    assert.match(signed.stdout, /signed in to AnyRouter/);
+    const signedAuth = Object.values(await storedAuth(fixture)).find(auth => auth.uid === "anyrouter:123");
+    assert.equal(readAccount(signedAuth).browserAccessToken, pat);
+    assert.equal(readAccount(signedAuth).key, fakeKey);
     const quota = await cli(["quota", "anyrouter", "--json"]);
     const row = JSON.parse(quota.stdout).find(item => item.provider === "anyrouter");
     assert.equal(row.balance, "$24.691356");
