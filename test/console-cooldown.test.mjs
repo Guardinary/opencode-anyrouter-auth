@@ -66,8 +66,12 @@ test("ordinary path WAF and invalid credentials do not start a global cooldown",
   let requests = 0;
   const site = createSiteClient({ now: () => start, fetchImpl: async () => { requests++; return responses.shift(); } });
   await assert.rejects(site.self(account()), { kind: "waf" });
-  await assert.rejects(site.self(account()), { kind: "reauthorize" });
-  assert.equal((await site.self(account())).quota, 500000);
+  assert.equal(site.cooldownMs(), 0, "a WAF challenge is not a global rate limit");
+  await assert.rejects(site.self(account()), { kind: "waf" });
+  assert.equal(requests, 1, "same-credential WAF reads now back off");
+  const other = { ...account(), loginGeneration: "synthetic-new-waf-scope" };
+  await assert.rejects(site.self(other), { kind: "reauthorize" });
+  assert.equal((await site.self(other)).quota, 500000);
   assert.equal(requests, 3);
 });
 
