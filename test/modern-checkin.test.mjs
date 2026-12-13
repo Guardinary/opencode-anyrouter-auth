@@ -94,3 +94,80 @@ test("the check-in POST is not callable through raw Bearer requests or before se
     await assert.rejects(op.signIn(), /身份/);
   } finally { op.close(); }
 });
+
+test("checked_in_today from an earlier server day fails retryably without caching Beijing today", async () => {
+  let clock = Date.parse("2026-12-10T00:00:13+08:00");
+  const replies = [
+    profile(),
+    reply({ enabled: true, stats: { checked_in_today: true, records: [{ checkin_date: "2026-12-09", quota_awarded: 250000 }] } }),
+    profile(),
+    reply({ enabled: true, stats: { checked_in_today: false, records: [{ checkin_date: "2026-12-09", quota_awarded: 250000 }] } }),
+    awarded(250000, "2026-12-10"),
+  ];
+  let auth = saveAccount(state(), {}, clock);
+  const requests = [], writes = [];
+  const hooks = await createProvider({ client: { auth: { set: async ({ body }) => { writes.push(body); auth = body; } } } }, { quotaPerUnit: 1000000 }, {
+    now: () => clock,
+    async fetchImpl(url, init) {
+      requests.push(`${init.method} ${new URL(url).pathname}`);
+      return replies.shift();
+    },
+  });
+  const first = await hooks.auth.checkin(async () => auth);
+  assert.equal(first.outcome, "failed");
+  assert.match(first.message, /2026-12-09/);
+  assert.equal(writes.length, 0);
+  assert.deepEqual(requests, ["GET /api/user/self", "GET /api/user/checkin"]);
+
+  clock = Date.parse("2026-12-10T08:05:00+08:00");
+  const second = await hooks.auth.checkin(async () => auth);
+  assert.equal(second.outcome, "claimed");
+  assert.equal(second.credit, 0.25);
+  assert.equal(writes.length, 1);
+  assert.equal(JSON.parse(writes[0].refresh).lastCheckinDay, "2026-12-10");
+  assert.deepEqual(requests, ["GET /api/user/self", "GET /api/user/checkin", "GET /api/user/self", "GET /api/user/checkin", "POST /api/user/checkin"]);
+});
+
+test("checked_in_today with a same-day record confirms and caches done for the Beijing day", async () => {
+  const h = await fixture([
+    profile(),
+    reply({ enabled: true, stats: { checked_in_today: true, records: [{ checkin_date: "2026-11-30", quota_awarded: 250000 }] } }),
+  ]);
+  const first = await h.run();
+  assert.equal(first.outcome, "done");
+  assert.equal(h.writes.length, 1);
+  assert.equal(JSON.parse(h.writes[0].refresh).lastCheckinDay, "2026-11-30");
+  assert.equal(JSON.parse(h.writes[0].refresh).lastCheckin.checkinDate, "2026-11-30");
+  const second = await h.run();
+  assert.equal(second.outcome, "done");
+  assert.deepEqual(h.requests, calls.slice(0, 2));
+});
+
+test("checked_in_today without records or with malformed records does not lock out later retries", async () => {
+  const h = await fixture([
+    profile(),
+    reply({ enabled: true, stats: { checked_in_today: true, records: [{ checkin_date: "2026-02-30" }, { checkin_date: "not-a-date" }] } }),
+    profile(),
+    status(false),
+    awarded(250000, "2026-11-30"),
+  ]);
+  const first = await h.run();
+  assert.equal(first.outcome, "done");
+  assert.equal(h.writes.length, 0);
+  const second = await h.run();
+  assert.equal(second.outcome, "claimed");
+  assert.equal(h.writes.length, 1);
+  assert.deepEqual(h.requests, ["GET /api/user/self", "GET /api/user/checkin", "GET /api/user/self", "GET /api/user/checkin", "POST /api/user/checkin"]);
+});
+
+test("legacy persisted done state without checkinDate re-verifies instead of short-circuiting", async () => {
+  const h = await fixture(
+    [profile(), status(false), awarded(250000, "2026-11-30")],
+    { ...state(), lastCheckinDay: "2026-11-30", lastCheckin: { outcome: "done", message: "今天已经签到。" } },
+  );
+  const result = await h.run();
+  assert.equal(result.outcome, "claimed");
+  assert.equal(result.credit, 0.25);
+  assert.deepEqual(h.requests, calls);
+  assert.equal(h.writes.length, 1);
+});
