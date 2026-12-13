@@ -269,14 +269,22 @@ test("installed host RPC: authoritative account models, config/runtime SDKs, fal
   await modelFetch(host, "gemini-4-neon", "@ai-sdk/google", "https://anyrouter.top/v1beta/models/gemini-4-neon:generateContent", schemaRequest);
   assert.equal(JSON.parse(fixture.requests.at(-1).body).tools[0].functionDeclarations[0].parameters.maxItems, 3);
   assert.deepEqual(JSON.parse(fixture.requests.at(-1).body).contents, schemaRequest.contents);
+  await rpc("setProviderOptions", { options: { anyrouter: { "send-codex-headers": false, "send-antigravity-headers": true } } });
+  await modelFetch(host, "gemini-4-neon", "@ai-sdk/google", "https://anyrouter.top/v1beta/models/gemini-4-neon:generateContent", { contents: [] });
+  assert.match(fixture.requests.at(-1).headers["user-agent"], /^antigravity\/cli\//);
+  await rpc("setProviderOptions", { options: { anyrouter: { "send-codex-headers": true, "send-antigravity-headers": false } } });
+  await modelFetch(host, "gpt-future", "@ai-sdk/openai", "https://anyrouter.top/v1/responses", { model: "gpt-future", input: "synthetic" });
+  assert.match(fixture.requests.at(-1).headers["user-agent"], /^codex_exec\//);
+  await rpc("setProviderOptions", { options: { anyrouter: { "send-codex-headers": true, "send-antigravity-headers": true } } });
   for (const action of ["generateContent", "streamGenerateContent", "countTokens"]) {
     const body = { contents: [{ role: "user", parts: [{ text: "synthetic", thoughtSignature: "retain-synthetic-signature" }] }], generationConfig: { maxOutputTokens: 16 } };
-    const before = fixture.requests.length;
+    const modelPath = `/v1beta/models/gemini-4-neon:${action}`;
+    const before = fixture.requests.filter(req => req.path === modelPath).length;
     const result = await modelFetch(host, "gemini-4-neon", "@ai-sdk/google", `https://anyrouter.top/v1beta/models/gemini-4-neon:${action}?alt=sse`, body);
     assert.equal(head(result).status, 200);
     if (action === "countTokens") assert.equal(JSON.parse(responseBody(result.events)).totalTokens, 5);
     else assert.match(responseBody(result.events), /safe-gemini-result/);
-    assert.equal(fixture.requests.length - before, 1);
+    assert.equal(fixture.requests.filter(req => req.path === modelPath).length - before, 1);
     const sent = fixture.requests.at(-1);
     assert.equal(sent.path, `/v1beta/models/gemini-4-neon:${action}`);
     assert.equal(sent.headers["x-goog-api-key"], apiKey);

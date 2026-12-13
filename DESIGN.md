@@ -54,7 +54,7 @@ WAF/验证码退避按凭据摘要与接口隔离 10 分钟，固定首次失败
 
 模型请求只使用模型 Key，按协议选择 SDK 与官方路径；不携带 PAT、Cookie 或 `New-Api-User`。loader 对站点账号缺 Key 在本地返回 `anyrouter_missing_api_key`；账户变化返回 409；每次请求最多一次上游 fetch，诊断不重试。
 
-原生 Gemini 使用 Antigravity CLI 身份（现有兼容开关控制），cc-format 默认走 Messages；Schema 数值修复只触及已知工具和结构化输出路径，保持 4 MiB/2 秒、深度/节点限制，不改签名或内容字段。Responses 可内联完整自定义工具，纯服务端引用禁止内联；compact 不注入 store，非 strict 工具 required 清理不碰动态/组合 Schema。
+原生 Gemini 使用 Antigravity CLI 身份（独立 `send-antigravity-headers` 开关；`send-codex-headers` 仅控制 Responses），cc-format 默认走 Messages；Schema 数值修复只触及已知工具和结构化输出路径，保持 4 MiB/2 秒、深度/节点限制，不改签名或内容字段。Responses 可内联完整自定义工具，纯服务端引用禁止内联；compact 不注入 store，非 strict 工具 required 清理不碰动态/组合 Schema。
 
 明确的 401 客户端标识拒接转为保留登录的 400，真实鉴权/业务错误仍原样保留。瞬态诊断中的字节上限误导词移至脱敏、有界响应头，防止宿主将 503/429 错判为 413；不改正常响应，不增加重试或完整流缓冲。
 

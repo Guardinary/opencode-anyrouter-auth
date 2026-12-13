@@ -2,6 +2,11 @@
 
 本文件记录 `opencode-anyrouter-auth` 的版本变更。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [SemVer](https://semver.org/lang/zh-CN/)。
 
+## [Unreleased]
+
+- 合并 PR #4 的签到服务器日修复，并补上 claimed 跨日守护：北京时间 00:00 服务器尚未跨日时，即使签到 POST 成功写入服务器前一天，也不会缓存为北京今天；旧版无 `checkinDate` 的 claimed 记录会重新核验。
+- 拆分请求头开关：`send-codex-headers` 只控制 Responses（Codex），新增 `send-antigravity-headers` 只控制原生 Gemini；两者默认开启、互不影响，`cc-format` 继续排除 Antigravity 身份。
+
 ## [0.3.2] — 2026-12-12（AgentRouter 兼容吸收）
 
 - 明确的 `401 unauthorized client detected` 变为保留登录的客户端配置错误；真实鉴权错误、业务原因和不透明响应原样保留。已确认瞬态错误中的 body-cap 误导词组移至脱敏、有界、URL 编码的诊断头，避免宿主误判 413。

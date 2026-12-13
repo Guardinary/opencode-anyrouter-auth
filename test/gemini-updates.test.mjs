@@ -2,9 +2,10 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createProvider } from "../lib/provider.mjs";
 
-async function capture(body, { path = "/v1beta/models/gemini-4-carbon:generateContent", headers = {}, compatible = true } = {}) {
+async function capture(body, { path = "/v1beta/models/gemini-4-carbon:generateContent", headers = {}, codex = true, antigravity = true } = {}) {
   let sent;
-  const hooks = await createProvider({ magpie: { option: (_id, key) => key === "send-codex-headers" ? compatible : undefined } }, {}, {
+  const hooks = await createProvider({ magpie: { option: (_id, key) =>
+    key === "send-codex-headers" ? codex : key === "send-antigravity-headers" ? antigravity : undefined } }, {}, {
     fetchImpl: async (url, init) => { sent = { url, init }; return Response.json({ candidates: [] }); },
   });
   const loader = await hooks.auth.loader(async () => ({ type: "api", key: "sk-synthetic-gemini-update" }));
@@ -57,9 +58,20 @@ test("cc-format Gemini stays Anthropic, and disabling compatibility adds no Anti
   const nativeCc = await capture({ contents: [] }, { path: "/v1beta/models/gemini-4-carbon-cc-format:generateContent" });
   assert.equal(nativeCc.init.headers.get("user-agent"), null, "even an explicitly forced native cc-format route gets no Antigravity identity");
   assert.equal(nativeCc.init.headers.get("x-goog-api-client"), null);
-  const off = await capture({ contents: [] }, { compatible: false });
+  const off = await capture({ contents: [] }, { antigravity: false });
   assert.equal(off.init.headers.get("user-agent"), null);
   assert.equal(off.init.headers.get("x-goog-api-client"), null);
+});
+
+test("Responses and Antigravity header switches are independent", async () => {
+  const geminiWithCodexOff = await capture({ contents: [] }, { codex: false });
+  assert.match(geminiWithCodexOff.init.headers.get("user-agent"), /^antigravity\/cli\//);
+  assert.equal(geminiWithCodexOff.init.headers.get("x-goog-api-client"), "gl-go/1.28.0");
+
+  const responsesWithAntigravityOff = await capture({ model: "gpt-synthetic", input: "hi" }, { path: "/v1/responses", antigravity: false });
+  assert.match(responsesWithAntigravityOff.init.headers.get("user-agent"), /^codex_exec\//);
+  assert.equal(responsesWithAntigravityOff.init.headers.get("originator"), "codex_exec");
+  assert.equal(responsesWithAntigravityOff.init.headers.get("x-goog-api-client"), null);
 });
 
 test("encoded Gemini bodies remain untouched, while ordinary generation data is not traversed", async () => {

@@ -97,7 +97,8 @@ export async function openOfflineFixture(bun) {
           return send({ success: false, code: "AUTH_UNAUTHORIZED" }, 401);
         }
         if (req.method === "GET") return send({ success: true, data: { enabled: true, stats: { checked_in_today: false } } });
-        if (req.method === "POST") return send({ success: true, data: { quota_awarded: 250000, checkin_date: "2026-11-30" } });
+        if (req.method === "POST") return send({ success: true, data: { quota_awarded: 250000,
+          checkin_date: new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10) } });
       }
       // Old /api/user/sign_in is gone: the route does not exist and the plugin must not call it.
       if (url.pathname === "/api/user/sign_in") return send({ success: false, message: "not supported" }, 404);
