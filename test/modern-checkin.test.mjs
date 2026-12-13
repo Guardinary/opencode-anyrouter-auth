@@ -128,6 +128,39 @@ test("checked_in_today from an earlier server day fails retryably without cachin
   assert.deepEqual(requests, ["GET /api/user/self", "GET /api/user/checkin", "GET /api/user/self", "GET /api/user/checkin", "POST /api/user/checkin"]);
 });
 
+test("a claimed POST dated before Beijing today is not cached as today", async () => {
+  let clock = Date.parse("2026-12-10T00:00:13+08:00");
+  const replies = [
+    profile(),
+    reply({ enabled: true, stats: { checked_in_today: false, records: [{ checkin_date: "2026-12-09", quota_awarded: 250000 }] } }),
+    awarded(250000, "2026-12-09"),
+    profile(),
+    reply({ enabled: true, stats: { checked_in_today: false, records: [{ checkin_date: "2026-12-09", quota_awarded: 250000 }] } }),
+    awarded(250000, "2026-12-10"),
+  ];
+  let auth = saveAccount(state(), {}, clock);
+  const requests = [], writes = [];
+  const hooks = await createProvider({ client: { auth: { set: async ({ body }) => { writes.push(body); auth = body; } } } }, { quotaPerUnit: 1000000 }, {
+    now: () => clock,
+    async fetchImpl(url, init) {
+      requests.push(`${init.method} ${new URL(url).pathname}`);
+      return replies.shift();
+    },
+  });
+  const first = await hooks.auth.checkin(async () => auth);
+  assert.equal(first.outcome, "claimed");
+  assert.equal(writes.length, 0, "a server-day claim must not be cached as Beijing today");
+  assert.deepEqual(requests, ["GET /api/user/self", "GET /api/user/checkin", "POST /api/user/checkin"]);
+
+  clock = Date.parse("2026-12-10T08:05:00+08:00");
+  const second = await hooks.auth.checkin(async () => auth);
+  assert.equal(second.outcome, "claimed");
+  assert.equal(writes.length, 1);
+  assert.equal(JSON.parse(writes[0].refresh).lastCheckinDay, "2026-12-10");
+  assert.equal(JSON.parse(writes[0].refresh).lastCheckin.checkinDate, "2026-12-10");
+  assert.deepEqual(requests, ["GET /api/user/self", "GET /api/user/checkin", "POST /api/user/checkin", "GET /api/user/self", "GET /api/user/checkin", "POST /api/user/checkin"]);
+});
+
 test("checked_in_today with a same-day record confirms and caches done for the Beijing day", async () => {
   const h = await fixture([
     profile(),
