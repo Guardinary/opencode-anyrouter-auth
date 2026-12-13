@@ -2,7 +2,7 @@
 
 本文件记录 `opencode-anyrouter-auth` 的版本变更。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [SemVer](https://semver.org/lang/zh-CN/)。
 
-## [Unreleased]
+## [0.3.3] — 2026-12-13（签到跨日修复与请求头拆分）
 
 - 合并 PR #4 的签到服务器日修复，并补上 claimed 跨日守护：北京时间 00:00 服务器尚未跨日时，即使签到 POST 成功写入服务器前一天，也不会缓存为北京今天；旧版无 `checkinDate` 的 claimed 记录会重新核验。
 - 拆分请求头开关：`send-codex-headers` 只控制 Responses（Codex），新增 `send-antigravity-headers` 只控制原生 Gemini；两者默认开启、互不影响，`cc-format` 继续排除 Antigravity 身份。
