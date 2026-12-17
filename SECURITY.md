@@ -8,6 +8,7 @@
 | --- | --- | --- |
 | AnyRouter PAT | 官方 `GET /api/user/self`、有界消费日志、签到 `GET/POST /api/user/checkin`、显式授权的模型 Key 导入 | 宿主账号 refresh 的 `browserAccessToken`，仅本人 UID 验证后写入 |
 | 模型 API Key | 官方模型路径的推理与模型列表 | 宿主原生 `key` 或 OAuth 记录 `access` |
+| 代理专用模型 Key（可选） | 仅本地显式指定的 UID、HTTPS origin 和生成操作 | 运行用户的 `~/.config/anyrouter/relays.json`，不写入宿主账号 |
 | 临时 WAF/edge Cookie | 同一站点操作内的挑战与跳转 | 仅内存，不持久化 |
 | 旧密码／旧系统令牌／旧 OAuth RT | 已不由本分支使用 | 不读取、不保存；旧记录本地提示重新连接 |
 
@@ -24,9 +25,17 @@
 
 ## 模型访问
 
-- 模型请求只使用模型 Key，按协议限制到官方模型接口；重定向、外域、URL 凭据和未知路径在发送前拒绝。
+- 账号模型 Key 只用于官方模型接口。调用方指定的外域、URL 凭据和未知路径在发送前拒绝；官方及代理请求均不跟随重定向。
 - 不自动重试、不创建/轮换 Key、不执行远端 JavaScript、不启动代理。Gemini Schema 修复保持 4 MiB/2 秒检查、深度 32/10000 节点限制，不遍历签名和数据字段；Responses 与原生 Gemini 的客户端头开关互相独立；401 客户端错误和 body-cap 隔离只修改明确诊断，移到响应头的内容先脱敏再截断编码。
 - 只配置 PAT 而无模型 Key 的账号不能推理；只配置模型 Key 的原生记录没有站点能力。
+
+### 可选的推理代理信任边界
+
+默认关闭。启用 `inference-relay` 是对外部目标限制的一个窄例外：只有本地文件中明确匹配的 PAT 账号 UID、规范 HTTPS origin、独立模型 Key 和指定的生成 POST 可以组合使用。配置由运行插件的用户维护，不从项目、模型目录、请求头或自定义 Base URL 取得。文件和父目录都要防止其他用户读取或篡改。插件拒绝 PAT 和与当前账号模型 Key 相同的值，无法确认手填 Key 是否还在其他账号使用。
+
+只转发 `/v1/responses`、`/v1/chat/completions`、`/v1/messages` 和原生 Gemini 的 `generateContent` / `streamGenerateContent`。Messages 仅允许 `beta=true`，Gemini 先移除查询中的 `key`，仅允许 `alt=sse`。认证使用专用 Bearer（原生 Gemini 用专用 `x-goog-api-key`）；不继承原 Request 的凭据、Cookie、站点管理头或任意扩展头。
+
+代理可见适配后的完整正文（含提示词、工具结果和客户端元数据）、允许的兼容头、会话标识以及回复。不要在原始内容中放入秘密。插件生成的诊断会对已知凭据脱敏，原样透传的模型内容、部分输出、不透明错误和上游响应头不在此保证内。代理失败不自动重试或切回官方；该约束只覆盖一次插件调用。
 
 ## 敏感信息
 
