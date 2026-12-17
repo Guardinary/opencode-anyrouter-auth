@@ -45,6 +45,9 @@ try {
   for (const name of ["lib/content-filter.local.json", "plugin-auth.json", "private-probe.log", "PAT.txt"]) {
     await writeFile(path.join(copy, name), JSON.stringify({ privateSentinel: sentinel }));
   }
+  await writeFile(path.join(copy, "relays.json"), JSON.stringify({
+    "123": { origin: "https://relay.invalid", key: sentinel },
+  }));
   const reportText = pack(["pack", "--pack-destination", packed, "--json"], copy), report = payload(reportText);
   const reportPath = path.join(temporary, "packed-report.json"); await writeFile(reportPath, reportText);
   check(["--root", copy, "--report", reportPath, "--no-import"]);

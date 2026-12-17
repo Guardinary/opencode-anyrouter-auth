@@ -1,5 +1,5 @@
-// Test-only: official AnyRouter HTTP traffic is redirected to a verified local
-// fixture. All other origins and every redirect are blocked before fetch.
+// Test-only: official AnyRouter HTTP traffic goes to a verified local fixture.
+// One synthetic relay is answered in memory. Block all other origins and redirects.
 import { writeFileSync } from "node:fs";
 import path from "node:path";
 
@@ -22,6 +22,27 @@ if (fence) {
 
 globalThis.fetch = (input, init = {}) => {
   const url = new URL(input instanceof Request ? input.url : String(input));
+  // Synthetic relay is answered entirely in memory. Never pass it to nativeFetch.
+  if (url.href === "https://relay.invalid/v1/responses") {
+    const headers = new Headers(init.headers);
+    if (headers.get("authorization") !== "Bearer synthetic-relay-only" ||
+        headers.has("cookie") || headers.has("new-api-user") || init.redirect !== "manual" ||
+        init.credentials !== "omit" || init.method !== "POST" || input instanceof Request) {
+      throw new Error("Unexpected relay credentials or redirect policy");
+    }
+    const response = { status: "completed", output: [{ type: "message", content: [
+      { type: "output_text", text: "offline-relay-ok" },
+    ] }] };
+    if (!JSON.parse(init.body).stream) return Promise.resolve(Response.json(response));
+    const events = [{ type: "response.output_text.delta", delta: "offline-relay-start" },
+      { type: "response.completed", response }];
+    return Promise.resolve(new Response(new ReadableStream({
+      start(controller) {
+        for (const event of events) controller.enqueue(new TextEncoder().encode('data: ' + JSON.stringify(event) + '\n\n'));
+        controller.close();
+      },
+    }), { headers: { "content-type": "text/event-stream" } }));
+  }
   if (url.origin !== "https://anyrouter.top" || url.username || url.password || url.hash) {
     throw new Error("External network request refused by the offline host fixture.");
   }

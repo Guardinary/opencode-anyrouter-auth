@@ -28,7 +28,8 @@ export function isolatedEnv(home, bun) {
   return { ...system,
     HOME: home, USERPROFILE: home, XDG_CONFIG_HOME: path.join(home, ".config"), XDG_CACHE_HOME: path.join(home, ".cache"),
     APPDATA: path.join(home, "AppData", "Roaming"), LOCALAPPDATA: path.join(home, "AppData", "Local"), TEMP: home, TMP: home,
-    MAGPIE_BUN: bun, MAGPIE_PLUGIN_MARKET: "off", DO_NOT_TRACK: "1",
+    MAGPIE_BUN: bun, MAGPIE_PLUGIN_MARKET: "off", MAGPIE_PARTNERS: "off",
+    MAGPIE_NO_STATS: "1", MAGPIE_NO_KEYCHAIN: "1", DO_NOT_TRACK: "1",
   };
 }
 
