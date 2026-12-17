@@ -102,7 +102,8 @@ test("the plugin exposes separate daily-spend defaults without a legacy retry fi
     "portable-responses",
     "text-filter",
     "codex-session-repair",
-    "request-diagnostics"
+    "request-diagnostics",
+    "inference-relay"
   ]);
   assert.equal(hooks.auth.options.find(option => option.key === "codex-session-repair").default, false);
   assert.equal(hooks.auth.options.find(option => option.key === "codex-session-repair").confirm !== undefined, true);
@@ -233,7 +234,7 @@ test("loader performs exactly one upstream fetch and never retries internally", 
 
 test("request diagnostics can be switched off and pass the upstream answer through", async () => {
   const answer = rawJson({ error: { code: "rate_limit_exceeded", message: "slow down" } }, 429, { "retry-after": "7" });
-  const hooks = await createProvider({ magpie: { option: (provider, key) => key !== "request-diagnostics" } }, {}, {
+  const hooks = await createProvider({ magpie: { option: (provider, key) => key !== "inference-relay" && key !== "request-diagnostics" } }, {}, {
     fetchImpl: async () => answer.clone()
   });
   const loaded = await hooks.auth.loader(async () => stored(), { models: {} });
@@ -261,7 +262,7 @@ test("chat.headers adds the model hint and a Claude session id only for Anthropi
 });
 
 test("the published plugin entry builds the same provider without an internal retry filter", async () => {
-  const hooks = await plugin.server({ magpie: { option: () => true } }, {});
+  const hooks = await plugin.server({ magpie: { option: (_, key) => key !== "inference-relay" } }, {});
   assert.equal(hooks.auth.provider, "anyrouter");
   assert.equal(hooks.auth.methods.length, 1);
   assert.deepEqual(hooks.auth.options.map(option => option.key), [
@@ -273,7 +274,8 @@ test("the published plugin entry builds the same provider without an internal re
     "portable-responses",
     "text-filter",
     "codex-session-repair",
-    "request-diagnostics"
+    "request-diagnostics",
+    "inference-relay"
   ]);
   let upstream = 0;
   const loaded = await hooks.auth.loader(async () => stored(), { models: {} });
@@ -292,7 +294,7 @@ test("send-codex-headers controls the Codex client identity and body adaptation"
   const body = { model: "gpt-5-codex", input: [{ type: "message", id: "msg_1", role: "user", content: "hi" }] };
   const run = async enabled => {
     const calls = [];
-    const hooks = await createProvider({ magpie: { option: (provider, key) => key !== "send-codex-headers" || enabled } }, {}, {
+    const hooks = await createProvider({ magpie: { option: (provider, key) => key !== "inference-relay" && (key !== "send-codex-headers" || enabled) } }, {}, {
       fetchImpl: async (target, init) => { calls.push({ target, init }); return Response.json({ ok: true }); }
     });
     const loaded = await hooks.auth.loader(async () => stored(), { models: {} });
@@ -331,7 +333,7 @@ test("claude-code-compat controls the Anthropic system, metadata and context-man
   const body = { model: "claude-opus-4-6", system: "S", max_tokens: 8, messages: [] };
   const run = async enabled => {
     const calls = [];
-    const hooks = await createProvider({ magpie: { option: (provider, key) => key !== "claude-code-compat" || enabled } }, {}, {
+    const hooks = await createProvider({ magpie: { option: (provider, key) => key !== "inference-relay" && (key !== "claude-code-compat" || enabled) } }, {}, {
       fetchImpl: async (target, init) => { calls.push({ target, init }); return Response.json({ ok: true }); }
     });
     const loaded = await hooks.auth.loader(async () => stored(), { models: {} });
@@ -379,7 +381,7 @@ test("codex-session-repair only strips resource bindings when explicitly enabled
   const input = [{ type: "message", id: "msg_1", role: "user", content: "hi" }];
   const run = async repair => {
     const calls = [];
-    const hooks = await createProvider({ magpie: { option: (provider, key) => key === "codex-session-repair" ? repair : true } }, {}, {
+    const hooks = await createProvider({ magpie: { option: (provider, key) => key === "codex-session-repair" ? repair : key !== "inference-relay" } }, {}, {
       fetchImpl: async (target, init) => { calls.push({ target, init }); return Response.json({ ok: true }); }
     });
     const loaded = await hooks.auth.loader(async () => stored(), { models: {} });
@@ -415,7 +417,7 @@ test("codex-session-repair only strips resource bindings when explicitly enabled
 
 test("text-filter stays inert without a local word list and never rewrites ordinary prose", async () => {
   const calls = [];
-  const hooks = await createProvider({ magpie: { option: () => true } }, {}, {
+  const hooks = await createProvider({ magpie: { option: (_, key) => key !== "inference-relay" } }, {}, {
     fetchImpl: async (target, init) => { calls.push({ target, init }); return Response.json({ ok: true }); }
   });
   const loaded = await hooks.auth.loader(async () => stored(), { models: {} });

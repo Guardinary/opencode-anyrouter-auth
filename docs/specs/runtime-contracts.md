@@ -14,7 +14,7 @@ saveAccount(account, previous = {}, now = Date.now())
 patchAccountAuth(latest, patch, now = Date.now())
 credentialSnapshot(auth)
 createLoginMethods({site, now = Date.now})
-createModelClient({fetchImpl, now, getConfig, option, retryAfterSeconds})(getAuth, provider)
+createModelClient({fetchImpl, now, getConfig, option, retryAfterSeconds, readRelays})(getAuth, provider)
 createSiteClient({fetchImpl, timeoutMs, now}).openSession(account, {signal})
 createAccountOperations({site, client, timeoutMs, now}).run(action, getAuth, provider, signal, work)
 createCatalog({site, explicit, compatibility, fetchImpl, loadRegistry})(provider, account, {signal})
@@ -71,6 +71,9 @@ Only installed runtimes are used. Windows child-process variables use native abs
 
 ### Model transport
 
+- `inference-relay` defaults off and requires literal `true`. Never read relay configuration for disabled, keyless or native API-only accounts or non-generation routes. A valid UID map without a matching entry keeps the official route. An unreadable/invalid file or invalid matching entry (including extra fields) fails locally with `400 anyrouter_relay_config`.
+- Only the same generation POST before and after official URL validation and adaptation can use the relay: Responses, Chat Completions, Messages or native Gemini generate/streamGenerateContent. Normalize Gemini versions, strip its query key and allow only its `alt=sse` or Messages' `beta=true`. A model detail ending in `responses` or `messages` is not generation.
+- The only external credential exception is a dedicated key from the local UID rule sent to its canonical HTTPS origin. Build a fresh request with protocol-specific headers, adapted body, caller signal and omitted ambient credentials. Never copy account authentication; recheck the account and consent before the single dispatch. Do not follow redirects or retry via another transport. Include the dedicated key in per-request diagnostic redaction, never in persisted account state.
 - Model requests use only the model API key; PAT/Cookie/`New-Api-User` never enter model traffic.
 - Loader blocks site-only accounts with `anyrouter_missing_api_key`; changed credentials return 409; exactly one upstream fetch per request and no internal retry.
 - Responses, Messages and Gemini routes use their declared SDK/base and official model paths; unknown paths/origins and URL credentials are rejected before fetch. Native Gemini compatibility uses Antigravity CLI headers, while cc-format metadata defaults to Anthropic and is excluded from Antigravity identity. User SDK overrides remain authoritative; separate `send-codex-headers` (Responses) and `send-antigravity-headers` (native Gemini) switches disable only their own injected client headers.

@@ -66,7 +66,7 @@ for (const action of ["generateContent", "streamGenerateContent"]) {
   test(`loader forwards ${action} once with the account Google key and unmodified signed contents`, async () => {
     const calls = [], controller = new AbortController();
     const source = Response.json({ candidates: [{ content: { parts: [{ text: "synthetic OK" }] }, finishReason: "STOP" }] });
-    const hooks = await createProvider({ magpie: { option: () => true } }, {}, {
+    const hooks = await createProvider({ magpie: { option: (_, key) => key !== "inference-relay" } }, {}, {
       fetchImpl: async (target, init) => { calls.push({ target: String(target), init }); return source; },
     });
     const auth = { type: "api", key: account.key };
