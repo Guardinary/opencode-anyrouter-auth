@@ -1,6 +1,6 @@
 // Test-only: official AnyRouter HTTP traffic goes to a verified local fixture.
 // One synthetic relay is answered in memory. Block all other origins and redirects.
-import { writeFileSync } from "node:fs";
+import { existsSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
 const nativeFetch = globalThis.fetch;
@@ -29,6 +29,10 @@ globalThis.fetch = (input, init = {}) => {
         headers.has("cookie") || headers.has("new-api-user") || init.redirect !== "manual" ||
         init.credentials !== "omit" || init.method !== "POST" || input instanceof Request) {
       throw new Error("Unexpected relay credentials or redirect policy");
+    }
+    if (existsSync(path.join(process.cwd(), "relay-401.flag"))) {
+      return Promise.resolve(Response.json({ error: { code: "invalid_api_key", message: "synthetic relay key expired" } },
+        { status: 401, headers: { "x-magpie-sign-in": "expired" } }));
     }
     const response = { status: "completed", output: [{ type: "message", content: [
       { type: "output_text", text: "offline-relay-ok" },

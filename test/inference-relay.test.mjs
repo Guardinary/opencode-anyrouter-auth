@@ -273,3 +273,39 @@ test("generated diagnostic text and encoded headers redact all known credentials
     assert.deepEqual(f.calls.map(c => c.target), [origin + "/v1/responses"]);
   }
 });
+
+test("relay authentication failures keep official sign-in with diagnostics on or off", async () => {
+  for (const diagnostics of [false, true]) for (const marker of [undefined, "expired"]) {
+    const record = auth(), before = JSON.stringify(record);
+    const raw = JSON.stringify({ error: { code: "invalid_api_key", message: "relay key expired" } });
+    const headers = { "content-type": "application/json", "x-request-id": "synthetic-relay" };
+    if (marker) headers["x-magpie-sign-in"] = marker;
+    const f = await fixture({
+      getAuth: async () => record,
+      options: { "request-diagnostics": diagnostics },
+      respond: () => new Response(raw, { status: 401, statusText: "Unauthorized", headers }),
+    });
+    const response = await f.send("/v1/responses");
+    assert.equal(response.status, 401);
+    assert.equal(response.statusText, "Unauthorized");
+    assert.equal(response.headers.get("x-magpie-sign-in"), "kept");
+    assert.equal(response.headers.get("x-request-id"), "synthetic-relay");
+    assert.equal(await response.text(), raw);
+    assert.equal(JSON.stringify(record), before);
+    assert.deepEqual(f.calls.map(c => c.target), [origin + "/v1/responses"]);
+  }
+});
+
+test("relay sign-in marker preserves the original response stream", async () => {
+  const raw = "data: synthetic-relay-output\n\n";
+  const stream = new ReadableStream({ start(c) { c.enqueue(new TextEncoder().encode(raw)); c.close(); } });
+  const f = await fixture({
+    options: { "request-diagnostics": false },
+    respond: () => new Response(stream, { headers: { "content-type": "text/event-stream" } }),
+  });
+  const response = await f.send("/v1/responses");
+  assert.equal(response.headers.get("x-magpie-sign-in"), "kept");
+  assert.equal(response.body, stream);
+  assert.equal(await response.text(), raw);
+  assert.equal(f.calls.length, 1);
+});

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
 import { beijingDay, readAccount, saveAccount } from "../lib/accounts.mjs";
@@ -168,6 +168,18 @@ test("installed host RPC: PAT login, Bearer quota/check-in, key import guard and
   assert.equal(head(streamed).status, 200);
   assert.match(responseBody(streamed.events), /offline-relay-start[\s\S]+offline-relay-ok/);
   assert.equal(fixture.requests.filter(req => req.path === "/v1/responses").length, afterWhole.length);
+
+  const timed = await storedAuth(fixture);
+  timed[accountName].expires = Date.now() + 3600000;
+  await rpc("import", { provider: "anyrouter", key: accountName, auth: timed[accountName] });
+  const deniedFlag = path.join(fixture.home, "relay-401.flag");
+  await writeFile(deniedFlag, "1");
+  const denied = await generate(false);
+  assert.equal(head(denied).status, 401);
+  assert.equal(head(denied).headers["x-magpie-sign-in"], "kept");
+  assert.match(responseBody(denied.events), /invalid_api_key/);
+  assert.equal((await storedAuth(fixture))[accountName].expires, timed[accountName].expires);
+  await rm(deniedFlag);
 
   const beforeSite = fixture.requests.length;
   await rpc("usage", { provider: "anyrouter", account: accountName, proxy: "direct" });
