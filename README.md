@@ -9,7 +9,7 @@
 ### 从 GitHub 安装（发布版）
 
 ```sh
-magpie plugin add github:Guardinary/opencode-anyrouter-auth#v0.3.3
+magpie plugin add github:Guardinary/opencode-anyrouter-auth#v0.4.0
 magpie plugin login anyrouter
 magpie quota anyrouter --json
 ```
@@ -92,7 +92,7 @@ OAuth/密码实现及迁移历史见归档分支 `archive/oauth-login`。
 
 ### 按 UID 启用推理反向代理
 
-**只启用你信任的代理。** 代理运营方能读取专用模型 Key、提示词、工具结果、会话标识和回复。不要把 PAT、现有账号 Key 或其他账号的 Key 填进配置。上面的 `v0.3.3` 标签不含此选项，测试时请使用包含本改动的源码。
+**只启用你信任的代理。** 代理运营方能读取专用模型 Key、提示词、工具结果、会话标识和回复。不要把 PAT、现有账号 Key 或其他账号的 Key 填进配置。
 
 1. 在运行插件的用户主目录创建 `~/.config/anyrouter/relays.json`。这是明文密钥文件，Linux 建议目录 `0700`、文件 `0600`，Windows 只给该用户访问权。
 2. 用站点 UID、受信任的 HTTPS origin 和单独签发的模型 Key 替换示例值。origin 必须是规范形式，不含用户信息、路径、尾斜杠、查询或片段。代理须支持原协议和路径，不要修改供应商 Base URL。

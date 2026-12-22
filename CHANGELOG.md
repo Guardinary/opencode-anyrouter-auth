@@ -2,7 +2,7 @@
 
 本文件记录 `opencode-anyrouter-auth` 的版本变更。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [SemVer](https://semver.org/lang/zh-CN/)。
 
-## [Unreleased]
+## [0.4.0] — 2026-12-22（可选推理反向代理）
 
 - 合并 PR #6 的可选按 UID 推理反向代理（默认关闭）：仅将匹配的生成 POST 发到本地指定的 HTTPS origin，使用独立模型 Key；登录、签到、余额、用量和模型目录仍走官方接口。
 - 反代响应统一标记 `x-magpie-sign-in: kept`，代理侧 401/403 不改变官方账号状态；保留真实状态码、正文和流，不受诊断开关影响。
