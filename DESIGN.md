@@ -16,6 +16,7 @@ Magpie 负责账号文件、账号选择、路由／故障转移、并发上限�
 | [site client](<lib/site-client.mjs>) | 站点传输、PAT 白名单、共享冷却、临时 WAF Cookie 与签到/Key 接口 |
 | [site response](<lib/site-response.mjs>) | 有界 UTF-8/gzip 读取、SiteError、错误分类与固定 WAF 数学算法 |
 | [model client](<lib/model-client.mjs>) | loader、模型目标/账号守卫、兼容预处理与单次 fetch |
+| [inference relay](<lib/inference-relay.mjs>) | 本地 UID 规则、生成操作匹配与独立认证请求重建 |
 | [usage](<lib/usage.mjs>) / [usage cache](<lib/usage-cache.mjs>) | 北京时间和消费日志汇总；短缓存与并发合并 |
 | [external calls](<lib/external-calls.mjs>) | 无模型 Key PAT 账号的完整有界日志分页 |
 | [request](<lib/request.mjs>) / [response](<lib/response.mjs>) | 请求历史、词表、响应诊断与字节回放 |
@@ -53,6 +54,8 @@ WAF/验证码退避按凭据摘要与接口隔离 10 分钟，固定首次失败
 ## 5. 模型请求
 
 模型请求只使用模型 Key，按协议选择 SDK 与官方路径；不携带 PAT、Cookie 或 `New-Api-User`。loader 对站点账号缺 Key 在本地返回 `anyrouter_missing_api_key`；账户变化返回 409；每次请求最多一次上游 fetch，诊断不重试。
+
+只有 `inference-relay === true` 时，才对已有推理权限的 PAT 账号检查本地 UID 规则。先验证官方入口并运行原有适配，再复核官方目标。原始与适配后路径必须表示同一生成 POST，允许 Gemini 版本归一化；模型详情、计数、压缩和站点操作不参与。命中后只复制协议允许的请求头、适配后的正文和取消信号，使用专用 Key 与 `credentials: "omit"` 重建请求。发送前再次检查账号和开关，沿用同一处 `fetch` 与手动重定向策略。专用 Key 仅加入本次诊断脱敏上下文，不写回账号。
 
 原生 Gemini 使用 Antigravity CLI 身份（独立 `send-antigravity-headers` 开关；`send-codex-headers` 仅控制 Responses），cc-format 默认走 Messages；Schema 数值修复只触及已知工具和结构化输出路径，保持 4 MiB/2 秒、深度/节点限制，不改签名或内容字段。Responses 可内联完整自定义工具，纯服务端引用禁止内联；compact 不注入 store，非 strict 工具 required 清理不碰动态/组合 Schema。
 

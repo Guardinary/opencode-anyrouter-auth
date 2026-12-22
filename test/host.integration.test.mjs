@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
 import { beijingDay, readAccount, saveAccount } from "../lib/accounts.mjs";
@@ -144,7 +144,44 @@ test("installed host RPC: PAT login, Bearer quota/check-in, key import guard and
   const afterWhole = fixture.requests.filter(req => req.path === "/v1/responses");
   assert.equal(afterWhole.length - before, 2);
   assert.equal(JSON.parse(afterWhole.at(-1).body).stream, false);
-  assert.doesNotMatch(JSON.stringify(host.events.filter(event => event.event === "log")), /site-password|sk-synthetic-offline-model|session=s123/);
+  const directory = path.join(fixture.home, ".config", "anyrouter");
+  const rules = path.join(directory, "relays.json");
+  await mkdir(directory, { recursive: true });
+  await rpc("setProviderOptions", { options: { anyrouter: { "inference-relay": true } } });
+  const generate = stream => modelFetch(host, "fixture-responses", "@ai-sdk/openai",
+    "https://anyrouter.top/v1/responses", { model: "fixture-responses", input: "hello", stream });
+  // Missing and malformed files must not silently send the prompt to the official route.
+  for (const invalid of [null, "{"]) {
+    if (invalid) await writeFile(rules, invalid, { mode: 0o600 });
+    const failure = await generate(false);
+    assert.equal(head(failure).status, 400);
+    assert.match(responseBody(failure.events), /anyrouter_relay_config/);
+  }
+  const dedicated = "synthetic-relay-only";
+  await writeFile(rules, JSON.stringify({
+    [readAccount(next).userId]: { origin: "https://relay.invalid", key: dedicated }
+  }), { mode: 0o600 });
+  const proxied = await generate(false);
+  assert.equal(head(proxied).status, 200);
+  assert.match(responseBody(proxied.events), /offline-relay-ok/);
+  const streamed = await generate(true);
+  assert.equal(head(streamed).status, 200);
+  assert.match(responseBody(streamed.events), /offline-relay-start[\s\S]+offline-relay-ok/);
+  assert.equal(fixture.requests.filter(req => req.path === "/v1/responses").length, afterWhole.length);
+
+  const beforeSite = fixture.requests.length;
+  await rpc("usage", { provider: "anyrouter", account: accountName, proxy: "direct" });
+  const siteReads = fixture.requests.slice(beforeSite).filter(req => req.path === "/api/user/self");
+  assert.equal(siteReads.length, 1);
+  assert.equal(siteReads[0].headers["x-test-upstream-origin"], "https://anyrouter.top");
+  assert.equal(siteReads[0].headers.authorization, 'Bearer ' + pat);
+  assert.ok(!JSON.stringify(fixture.requests).includes(dedicated));
+  const stored = await storedAuth(fixture);
+  assert.equal(readAccount(stored[accountName]).key, apiKey);
+  assert.ok(!JSON.stringify(stored).includes(dedicated));
+  const logs = JSON.stringify(host.events.filter(event => event.event === "log"));
+  assert.doesNotMatch(logs, /site-password|sk-synthetic-offline-model|session=s123/);
+  assert.ok(!logs.includes(pat) && !logs.includes(dedicated));
   t.diagnostic("Isolated host RPC: PAT login, consume-log quota, modern check-in and key-import guard verified.");
 }, { provider: { anyrouter: {} } }));
 

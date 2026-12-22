@@ -41,7 +41,7 @@ function account(extra = {}) {
 // call. `calls` proves the plugin never retries by itself.
 async function loaderHarness(t, { response, options = {}, auth = account(), config } = {}) {
   const calls = [];
-  const hooks = await createProvider({ magpie: { option: () => true } }, options, {
+  const hooks = await createProvider({ magpie: { option: (_, key) => key !== "inference-relay" } }, options, {
     fetchImpl: async (input, init) => {
       calls.push({ input, init });
       return typeof response === "function" ? response(calls.length, input, init) : response;

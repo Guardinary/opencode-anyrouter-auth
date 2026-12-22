@@ -19,6 +19,7 @@ anyrouter-llms.txt
 # Local secrets and per-user filter rules. content-filter.local.json holds the
 # user's own words and must never be committed; the example file is committed.
 content-filter.local.json
+relays.json
 .env
 .env.*
 !.env.example
